@@ -252,6 +252,11 @@ def get_timelag_fromU0(
         cavpts = get_bool_index(ring, RFCavity)
     if ts_tol is None:
         ts_tol = DConstant.TStol
+    bclight = ring.beta * clight
+    below = False
+    if ring.particle.rest_energy != 0.0:
+        below = ring.disable_6d(copy=True).slip_factor > 0.0
+    sgn = -1.0 if below else 1.0
     u0 = get_energy_loss(ring, method=method) / ring.periodicity
     freq = np.array([cav.Frequency for cav in ring.select(cavpts)])
     if np.any(freq <= 0.0):
@@ -299,7 +304,10 @@ def get_timelag_fromU0(
             )
             raise AtError(err_string)
 
-        timelag = clight / (2 * np.pi * frf) * np.arcsin(u0 / vrf)
+        phis = np.arcsin(u0 / vrf)
+        if below:
+            phis = np.pi - phis
+        timelag = bclight / (2 * np.pi * frf) * phis
         ts = timelag - tml
         timelag *= np.ones(ring.refcount(cavpts))
     return timelag, ts
