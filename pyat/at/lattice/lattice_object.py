@@ -29,6 +29,7 @@ import math
 
 from typing import TYPE_CHECKING, Any, SupportsIndex, overload
 from collections.abc import Callable, Iterable, Generator
+from types import CapsuleType
 import warnings
 import contextlib
 
@@ -138,6 +139,7 @@ class Lattice(list[Element]):
     _particle: Particle
     _beam_current: float
     _cell_harmnumber: float
+    _capsule: CapsuleType | None = None
 
     if TYPE_CHECKING:
         # Methods and properties attached to Lattice at import time by other
@@ -352,9 +354,8 @@ class Lattice(list[Element]):
         kwargs.setdefault("name", "")
         periodicity = kwargs.setdefault("periodicity", 1)
         kwargs.setdefault("particle", kwargs.pop("_particle", Particle()))
-        self._beam_current = kwargs.pop(
-            "beam_current", kwargs.pop("_beam_current", 0.0)
-        )
+        kwargs.setdefault("beam_current", kwargs.pop("_beam_current", 0.0))
+        kwargs.setdefault("_capsule", None)
         # Remove temporary keywords
         frequency: float = kwargs.pop("_frequency", 0.0)
         cell_length: float = kwargs.pop("_length", 0.0)
@@ -916,13 +917,10 @@ class Lattice(list[Element]):
                      (default=1, single bunch configuration).
         """
         h = getattr(self, "harmonic_number", 0)
-        if h == 0:
-            fp = np.ones(1)
-        elif isinstance(bunches, (int, np.integer)):
+        if isinstance(bunches, int):
             fp = np.zeros(h, dtype=float)
-            if bunches == 0:
-                msg = "The number of bunches must be positive"
-                raise AtError(msg)
+            if bunches == 0 or h == 0:
+                pass
             elif h % bunches == 0:
                 fp[:: h // bunches] = 1.0
             else:
@@ -935,9 +933,6 @@ class Lattice(list[Element]):
                 raise ValueError(msg)
             if np.any(fp < 0.0):
                 msg = "bunches array can contain only positive numbers"
-                raise ValueError(msg)
-            if np.sum(fp) == 0.0:
-                msg = "bunches array must contain at least one bunch"
                 raise ValueError(msg)
         self._fillpattern = fp / np.sum(fp)
         self.set_wake_turnhistory()
@@ -983,7 +978,7 @@ class Lattice(list[Element]):
         """Bunch position around the ring [m]."""
         try:
             circ = self.beta * clight * self.harmonic_number / self.rf_frequency
-        except (AtError, AttributeError):
+        except AtError:
             circ = self.circumference
         bs = circ / len(self._fillpattern)
         allpos = bs * np.arange(len(self._fillpattern))
