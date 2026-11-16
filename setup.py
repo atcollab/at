@@ -214,7 +214,7 @@ def integrator_ext(pass_method, flags):
 
 
 at = Extension(
-    "at.tracking.atpass",
+    "at.tracking.catpass",
     sources=[at_src / "at.c"],
     depends=integrator_deps,
     define_macros=macros + omp_macros + mpi_macros,
