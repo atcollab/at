@@ -1,6 +1,6 @@
 #include <math.h>
 #include "atconstants.h"
-#include "atrandom.c"
+#include "atrandom.h"
 
 const double alpha0 = 7.2973525643e-3; // fine-structure constant [] - from CODATA 2022
 #ifdef _WIN32
