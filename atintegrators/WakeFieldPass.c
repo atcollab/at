@@ -298,7 +298,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
             mxSetCell(plhs[1],8,mxCreateString("T1"));
             mxSetCell(plhs[1],9,mxCreateString("T2"));
             mxSetCell(plhs[1],10,mxCreateString("_wakefact"));
-    
+
         }
     }
     else {
