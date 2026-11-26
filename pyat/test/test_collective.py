@@ -65,56 +65,56 @@ def test_wake_element(hmba_lattice):
     ring.set_fillpattern(16)
     assert welem.TurnHistory.shape == (ring.nbunch*welem.Nslice*welem.Nturns, 4)
     ring.disable_6d(at.Collective)
-    assert welem.PassMethod == 'IdentityPass'
-    
-    
+    assert welem.PassMethod == "IdentityPass"
+
+
 def test_resonator_element(hmba_lattice):
     ring = hmba_lattice.enable_6d(copy=True)
     srange = Wake.build_srange(0.0, 0.36, 1.0e-5, 1.0e-2, 844, 844)
-    welem = ResonatorElement('WELEM', ring, srange, WakeComponent.Z, 1.0e9, 1.0, 1.0e3)  
+    welem = ResonatorElement("WELEM", ring, srange, WakeComponent.Z, 1.0e9, 1.0, 1.0e3)
     assert welem.ResFrequency == 1.0e9
     assert welem.Qfactor == 1
     assert welem.Rshunt == 1.0e3
     assert_close(welem.WakeZ[[0,1]], [3.14159265e+12, 6.28318531e+12], rtol = 1e-8)
     welem.ResFrequency += 100
     assert welem.ResFrequency == 1.0e9 + 100
-    
-    
+
+
 def test_resistive_wall_element(hmba_lattice):
     ring = hmba_lattice.enable_6d(copy=True)
     srange = Wake.build_srange(0.0, 0.36, 1.0e-5, 1.0e-2, 844, 844)
-    welem = ResWallElement('WELEM', ring, srange, WakeComponent.DX, 1.0, 1.0e-2, 1.0e6)  
+    welem = ResWallElement("WELEM", ring, srange, WakeComponent.DX, 1.0, 1.0e-2, 1.0e6)
     assert welem.RWLength == 1.0
     assert welem.Conductivity == 1.0e6
     assert_close(welem.WakeDX[[0, 1]], [0.0000000e00, -3.30454123e14], rtol=1e-8)
     welem.Conductivity += 100
     assert welem.Conductivity == 1.0e6 + 100
-    
-    
+
+
 def test_beamloading(hmba_lattice):
     ring = hmba_lattice.enable_6d(copy=True)
-    with pytest.raises(Exception):
-        add_beamloading(ring, 2*44e3, 2*400,1, cavpts=range(len(ring)))
-    add_beamloading(ring, 2*44e3, 2*400, 1)
-    cavs = ring.get_elements(at.RFCavity)  
+    with pytest.raises(TypeError):
+        add_beamloading(ring, 2 * 44e3, 2 * 400, 1, cavpts=range(len(ring)))
+    add_beamloading(ring, 2 * 44e3, 2 * 400, 1)
+    cavs = ring.get_elements(at.RFCavity)
     for cav in cavs:
-        assert cav.PassMethod == 'BeamLoadingCavityPass'
-        assert hasattr(cav, 'Vbeam') 
-        assert hasattr(cav, 'Vgen')
-        assert hasattr(cav, 'Vcav') 
+        assert cav.PassMethod == "BeamLoadingCavityPass"
+        assert hasattr(cav, "Vbeam")
+        assert hasattr(cav, "Vgen")
+        assert hasattr(cav, "Vcav")
     ring.disable_6d(at.RFCavity)
     for cav in cavs:
-        assert cav.PassMethod == 'IdentityPass'  
+        assert cav.PassMethod == "IdentityPass"
     ring.enable_6d(at.RFCavity)
     for cav in cavs:
-        assert cav.PassMethod == 'BeamLoadingCavityPass'          
+        assert cav.PassMethod == "BeamLoadingCavityPass"
     remove_beamloading(ring)
-    cavs = ring.get_elements(at.RFCavity)  
+    cavs = ring.get_elements(at.RFCavity)
     for cav in cavs:
-        assert cav.PassMethod == 'RFCavityPass' 
+        assert cav.PassMethod == "RFCavityPass"
 
 
-@pytest.mark.parametrize('func', (lattice_track, lattice_pass))
+@pytest.mark.parametrize("func", (lattice_track, lattice_pass))
 def test_track_beamloading(hmba_lattice, func):
     ring = hmba_lattice.enable_6d(copy=True)
     ring.periodicity = 1
@@ -123,13 +123,13 @@ def test_track_beamloading(hmba_lattice, func):
         ring.harmonic_number = 32
     ring.set_fillpattern(2)
     ring.set_beam_current(0.2)
-    at.add_beamloading(ring, 2*44e3, 2*400, 1)
+    at.add_beamloading(ring, 2 * 44e3, 2 * 400, 1)
     rin = numpy.zeros((6, 1))
     if platform.startswith("win"):
         with pytest.raises(Exception):
             func(ring, rin, refpts=[], in_place=True)
     else:
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             func(ring, rin, refpts=[])
         rin = numpy.zeros((6, 2))
         if func == lattice_track:
@@ -150,38 +150,50 @@ def test_buffers(hmba_lattice):
     nturns = 11
     nbunch = 4
     nslice = 51
-    ns = nbunch*nslice
-    ls = ns*ring.circumference/ring.periodicity
+    ns = nbunch * nslice
+    ls = ns * ring.circumference / ring.periodicity
 
     ring.set_fillpattern(nbunch)
     ring.beam_current = 0.2
 
-    add_beamloading(ring, 2*44e3, 2*400, 1, Nturns=nturns, Nslice=nslice,
-                    buffersize=nturns)
+    add_beamloading(
+        ring, 2 * 44e3, 2 * 400, 1, Nturns=nturns, Nslice=nslice, buffersize=nturns
+    )
     rin = numpy.zeros((6, nbunch)) + 1.0e-6
-    bl_elem = ring.get_elements('*_BL')[0]
-    th = numpy.zeros((nturns, ) + bl_elem.TurnHistory.shape)
-    vbh = numpy.zeros((nturns, ) + bl_elem.Vbeam_buffer.shape)
-    vgh = numpy.zeros((nturns, ) + bl_elem.Vgen_buffer.shape)
-    vbbh = numpy.zeros((nturns, ) + bl_elem.Vbunch_buffer.shape)
-    if platform.startswith("win"):
+    bl_elem = ring.get_elements("*_BL")[0]
+    th = numpy.zeros((nturns, *bl_elem.TurnHistory.shape))
+    vbh = numpy.zeros((nturns, *bl_elem.Vbeam_buffer.shape))
+    vgh = numpy.zeros((nturns, *bl_elem.Vgen_buffer.shape))
+    vbbh = numpy.zeros((nturns, *bl_elem.Vbunch_buffer.shape))
+    if "win" in platform:
         pass
     else:
-        for i in numpy.arange(nturns):    
+        for i in numpy.arange(nturns):
             ring.track(rin, nturns=1, refpts=None, in_place=True)
             th[i] = bl_elem.TurnHistory
             vbh[i] = bl_elem.Vbeam_buffer
             vgh[i] = bl_elem.Vgen_buffer
             vbbh[i] = bl_elem.Vbunch_buffer
         for i in numpy.arange(1, nturns):
-            dth = numpy.sum(th[i-1, (nturns-i)*ns:]
-                            - th[i, (nturns-i-1)*ns:(nturns-1)*ns]) - i*ls
-            dvbh = numpy.sum(vbh[i-1, :, (nturns-i):]
-                             - vbh[i, :, (nturns-i-1):(nturns-1)])
-            dvgh = numpy.sum(vgh[i-1, :, (nturns-i):]
-                             - vgh[i, :, (nturns-i-1):(nturns-1)])
-            dvbbh = numpy.sum(vbbh[i-1, :, (nturns-i):]
-                              - vbbh[i, :, (nturns-i-1):(nturns-1)])
+            dth = (
+                numpy.sum(
+                    th[i - 1, (nturns - i) * ns :]
+                    - th[i, (nturns - i - 1) * ns : (nturns - 1) * ns]
+                )
+                - i * ls
+            )
+            dvbh = numpy.sum(
+                vbh[i - 1, :, (nturns - i) :]
+                - vbh[i, :, (nturns - i - 1) : (nturns - 1)]
+            )
+            dvgh = numpy.sum(
+                vgh[i - 1, :, (nturns - i) :]
+                - vgh[i, :, (nturns - i - 1) : (nturns - 1)]
+            )
+            dvbbh = numpy.sum(
+                vbbh[i - 1, :, (nturns - i) :]
+                - vbbh[i, :, (nturns - i - 1) : (nturns - 1)]
+            )
         assert_close([dth, dvbh, dvgh, dvbbh], numpy.zeros(4), atol=1e-9)
 
 
