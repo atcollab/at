@@ -23,15 +23,16 @@ The 6-d coordinate vector :math:`\vec Z` is:
    \begin{pmatrix}
    x \\ p_x/p_0 \\
    y \\ p_y/p_0 \\
-   \delta \\ \beta c\tau
+   \delta=\dfrac{p-p_0}{p_0} \\
+   \beta c\tau = \beta c t - \dfrac{\beta}{\beta_0} s
    \end{pmatrix}
 
 :math:`p_0` is the nominal momentum,
 
-:math:`\delta=\dfrac{p-p_0}{p_0}` is the relative momentum deviation.
+:math:`\delta` is the relative momentum deviation.
 
 AT works with relative path lengths: the 6\ :sup:`th` coordinate :math:`\beta c\tau`
-represents the path lengthening with respect to the reference particle. :math:`\tau`
+represents the path lengthening with respect to the reference particle. :math:`\tau = t - \dfrac{s}{\beta_0 c}`
 is the delay with respect to the reference particle: the particle is late for
 :math:`\tau > 0`.
 

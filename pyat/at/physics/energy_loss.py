@@ -259,16 +259,12 @@ def get_timelag_fromU0(
     sgn = -1.0 if below else 1.0
     u0 = get_energy_loss(ring, method=method) / ring.periodicity
     freq = np.array([cav.Frequency for cav in ring.select(cavpts)])
-<<<<<<< HEAD
     if np.any(freq <= 0.0):
         err_string = "All cavities must have a positive frequency"
         raise AtError(err_string)
-    Vc = np.array([cav.Voltage for cav in ring.select(cavpts)])
-=======
-    rfv = abs(ring.particle.charge) * np.array(
+    Vc = abs(ring.particle.charge) * np.array(
         [cav.Voltage for cav in ring.select(cavpts)]
     )
->>>>>>> d4b70247 (take charge into account)
     tl0 = np.array([cav.TimeLag for cav in ring.select(cavpts)])
     try:
         frf = singlev(freq)
