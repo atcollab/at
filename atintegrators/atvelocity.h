@@ -17,7 +17,7 @@
     gamma0 <= 0 means ultra-relativistic tracking: no correction.
 */
 
-static void atVelocityShift(const double *r_in, int num_particles, double halflength,
+static void atVelocityShift(double *r_in, int num_particles, double halflength,
                             double gamma0, double betgam0)
 /*  Add halflength*(1 - beta/beta0) to ct, computed as
     -dp*(2+dp)/(gamma*(gamma+(1+dp)*gamma0)) to avoid cancellation

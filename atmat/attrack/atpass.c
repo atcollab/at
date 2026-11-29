@@ -418,14 +418,12 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         beta0 = 1.0;
     }
     else {
-        gamma0 = param.energy/param.rest_energy;
+        gamma0 = param.gamma0;
         betagamma0 = sqrt(gamma0*gamma0 - 1.0);
         beta0 = betagamma0/gamma0;
     }
     param.RingLength = lattice_length;
     param.T0 = param.RingLength/beta0/C0;
-    para.gamma0 = gamma0;
-    param.beta0 = beta0;
 
     if (nrhs >= 5) {    /* subtract 1 for C numbering: 0 to num_elements-1 */
         int nref;

@@ -550,7 +550,7 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
 
     track_function integrator = track_ptr->FunctionHandle;
     PyObject *pyintegrator = track_ptr->PyFunctionHandle;
-    atVelocityShift(drin, num_particles, 0.5*length, gamma0, betagamma0);
+    atVelocityShift(orb, num_particles, 0.5*length, gamma0, betagamma0);
     if (pyintegrator) {
         PyObject *res = PyObject_CallFunctionObjArgs(pyintegrator, rin, element, NULL);
         if (!res) return error_return(0, 1, pbdiff);
@@ -560,7 +560,7 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
         if (!elem_data) return error_return(0, 1, pbdiff);
         free(elem_data);
     }
-    atVelocityShift(drin, num_particles, 0.5*length, gamma0, betagamma0);
+    atVelocityShift(orb, num_particles, 0.5*length, gamma0, betagamma0);
     return pbdiff;
 }
 
