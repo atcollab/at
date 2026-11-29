@@ -57,7 +57,8 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     }
     if (num_particles > 0) {
         double energy = atEnergy(Param->energy, Elem->Energy); check_error();
-        double gamma0 = atGamma2(Param, Elem->Energy); check_error();
+        /* gamma0 == 0 <=> relativistic tracking */
+        double gamma0 = (Param->rest_energy == 0.0) ? 0.0 : atGamma2(Param, Elem->Energy); check_error();
 
         RFCavityPass(r_in, Elem->Length, fabs(Param->charge)*Elem->Voltage/energy,
                      Elem->Frequency, Elem->HarmNumber, Elem->TimeLag,
