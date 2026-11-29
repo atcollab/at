@@ -345,8 +345,6 @@ def _orbit6(ring: Lattice, cavpts=None, guess=None, keep_lattice=False,
         ref_in[5] = -dt
     else:
         ref_in = numpy.copy(guess)
-    with np.printoptions(floatmode="unique"):
-        print(ref_in)
 
     theta = numpy.zeros((6,))
 
