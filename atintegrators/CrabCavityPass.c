@@ -120,8 +120,8 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         double SigPhi=Elem->SigPhi;
         double SigVV=Elem->SigVV;
         double energy = atEnergy(Param->energy, Elem->Energy);
-        double nvx = Elem->Vx;
-        double nvy = Elem->Vy;
+        double nvx = fabs(Param->charge)*Elem->Vx;
+        double nvy = fabs(Param->charge)*Elem->Vy;
 
         if (SigPhi > 0.0)
             PhaseLag += atrandn_r(Param->common_rng, 0.0, SigPhi);

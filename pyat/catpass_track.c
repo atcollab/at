@@ -1,6 +1,7 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 #include "catpass.h"
+#include "atvelocity.h"
 #ifdef _OPENMP
 #include <string.h>
 #include <omp.h>
@@ -89,6 +90,8 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
 
     struct parameters *param = &(lattice_data->params);
     npy_uint32 num_elements = lattice_data->num_elements;
+    double gamma0 = param->gamma0;
+    double betagamma0 = sqrt(gamma0*gamma0 - 1.0);
 
     if (!keep_counter) param->nturn = counter;
 
@@ -196,6 +199,8 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
                 drout += np6; /*  shift the location to write to in the output array */
                 nextref = (nextrefindex<num_refpts) ? refpts[nextrefindex++] : INT_MAX;
             }
+            /* non-relativistic time of flight, entrance half */
+            //atVelocityShift(drin, num_particles, 0.5*(*elem_length), gamma0, betagamma0);
             /* the actual integrator call */
             if (*pyintegrator) {
                 PyObject *res = PyObject_CallFunctionObjArgs(*pyintegrator, rin, *element, NULL);
@@ -205,6 +210,8 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
                 *elemdata = (*integrator)(*element, *elemdata, drin, num_particles, param);
                 if (!*elemdata) return error_return(elem_index, 5, rout, pyLost, pyLossTurn, pyLossElem, pyLossCoords); /* trackFunction failed */
             }
+           /* non-relativistic time of flight, exit half */
+            //atVelocityShift(drin, num_particles, 0.5*(*elem_length), gamma0, betagamma0);
             checkiflost(drin, num_particles, elem_index, param->nturn, lossTurn, lossElem, lost, lossCoords);
             s_coord += *elem_length++;
             element++;
