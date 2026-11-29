@@ -90,7 +90,8 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
 
     struct parameters *param = &(lattice_data->params);
     npy_uint32 num_elements = lattice_data->num_elements;
-    double gamma0 = param->gamma0;
+    /* gamma0 == 0 <=> relativistic tracking */
+    double gamma0 = (param->rest_energy == 0.0) ? 0.0 : param->gamma0;
     double betagamma0 = sqrt(gamma0*gamma0 - 1.0);
 
     if (!keep_counter) param->nturn = counter;
@@ -200,7 +201,7 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
                 nextref = (nextrefindex<num_refpts) ? refpts[nextrefindex++] : INT_MAX;
             }
             /* non-relativistic time of flight, entrance half */
-            //atVelocityShift(drin, num_particles, 0.5*(*elem_length), gamma0, betagamma0);
+            atVelocityShift(drin, num_particles, 0.5*(*elem_length), gamma0, betagamma0);
             /* the actual integrator call */
             if (*pyintegrator) {
                 PyObject *res = PyObject_CallFunctionObjArgs(*pyintegrator, rin, *element, NULL);
@@ -211,7 +212,7 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
                 if (!*elemdata) return error_return(elem_index, 5, rout, pyLost, pyLossTurn, pyLossElem, pyLossCoords); /* trackFunction failed */
             }
            /* non-relativistic time of flight, exit half */
-            //atVelocityShift(drin, num_particles, 0.5*(*elem_length), gamma0, betagamma0);
+            atVelocityShift(drin, num_particles, 0.5*(*elem_length), gamma0, betagamma0);
             checkiflost(drin, num_particles, elem_index, param->nturn, lossTurn, lossElem, lost, lossCoords);
             s_coord += *elem_length++;
             element++;

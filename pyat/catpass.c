@@ -472,7 +472,8 @@ static PyObject *elem_pass(PyObject *self, PyObject *args, PyObject *kwargs)
     lattice_parameters(&param, module_data, NULL, particle);
     energy_parameters(&param, module_data, energy);
     GET_ATTRIBUTE(&length, PyFloat_AsDouble, element, "Length");
-    double gamma0 = param.gamma0;
+    /* gamma0 == 0 <=> relativistic tracking */
+    double gamma0 = (param.rest_energy == 0.0) ? 0.0 : param.gamma0;
     double betagamma0 = sqrt(gamma0*gamma0 - 1.0);
 
     track_function integrator = track_ptr->FunctionHandle;
@@ -537,7 +538,8 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
     lattice_parameters(&param, module_data, NULL, particle);
     energy_parameters(&param, module_data, energy);
     GET_ATTRIBUTE(&length, PyFloat_AsDouble, element, "Length");
-    double gamma0 = param.gamma0;
+    /* gamma0 == 0 <=> relativistic tracking */
+    double gamma0 = (param.rest_energy == 0.0) ? 0.0 : param.gamma0;
     double betagamma0 = sqrt(gamma0*gamma0 - 1.0);
 
     for (int i = 0; i < 6; i++) orb[i] = drin[i];
