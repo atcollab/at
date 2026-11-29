@@ -7,6 +7,7 @@
 #include <Python.h>
 #define NPY_MAIN
 #include "catpass.h"
+#include "atvelocity.h"
 #include <math.h>
 #include <float.h>
 #include "atconstants.h"
@@ -246,24 +247,24 @@ static void lattice_parameters(
 
 static void energy_parameters(struct parameters *param, at_state *module_data, double arg_energy)
 {
+    double beta0, gamma0;
     if (arg_energy > 0.0) {
         param->energy = arg_energy;
     }
 
     if (param->rest_energy == 0.0) {
-        param->T0 = param->RingLength/module_data->clight;
-//      param->gamma0 = param->energy / module_data->electron_mass;
-        param->gamma0 = 1.0E-9 * param->energy / __E0;
-        param->beta0 = 1.0;
+//      gamma0 = param->energy / module_data->electron_mass;
+        gamma0 = 1.0E-9 * param->energy / __E0;
+        beta0 = 1.0;
     }
     else {
-        double gamma0 = param->energy / param->rest_energy;
+        gamma0 = param->energy / param->rest_energy;
         double betagamma0 = sqrt(gamma0*gamma0 - 1.0);
-        double beta0 = betagamma0/gamma0;
-        param->gamma0 = gamma0;
-        param->beta0 = beta0;
-        param->T0 = param->RingLength/(beta0*module_data->clight);
+        beta0 = betagamma0/gamma0;
     }
+    param->gamma0 = gamma0;
+    param->beta0 = beta0;
+    param->T0 = param->RingLength/(beta0*module_data->clight);
 }
 
 /* Fill the param structure with filling pattern */
@@ -434,10 +435,8 @@ static PyObject *line_store(PyObject *self, PyObject *args, PyObject *kwargs)
 static PyObject *elem_pass(PyObject *self, PyObject *args, PyObject *kwargs)
 {
     static char *kwlist[] = {"", "", "energy", "particle", NULL};
-    track_function integrator;
-    PyObject *pyintegrator;
     struct parameters param;
-    struct LibraryListElement *track_function;
+    double length = 0.0;
 
     /* Positional arguments */
     PyObject *element;
@@ -455,9 +454,7 @@ static PyObject *elem_pass(PyObject *self, PyObject *args, PyObject *kwargs)
         &energy, module_data->particle_type, &particle)) {
         return NULL;
     }
-    lattice_parameters(&param, module_data, NULL, particle);
-    energy_parameters(&param, module_data, energy);
-
+    /* Validate input */
     if (PyArray_DIM(rin,0) != 6) {
         return PyErr_Format(PyExc_ValueError, "rin is not 6D");
     }
@@ -467,13 +464,20 @@ static PyObject *elem_pass(PyObject *self, PyObject *args, PyObject *kwargs)
     if ((PyArray_FLAGS(rin) & NPY_ARRAY_FARRAY_RO) != NPY_ARRAY_FARRAY_RO) {
         return PyErr_Format(PyExc_ValueError, "rin is not Fortran-aligned");
     }
-    double *drin = PyArray_DATA(rin);
+    struct LibraryListElement* track_ptr = get_track_function(module_data, element);
+    if (!track_ptr) return NULL;
     npy_uint32 num_particles = (PyArray_SIZE(rin)/6);
+    double *drin = PyArray_DATA(rin);
 
-    track_function = get_track_function(module_data, element);
-    if (!track_function) return NULL;
-    integrator = track_function->FunctionHandle;
-    pyintegrator = track_function->PyFunctionHandle;
+    lattice_parameters(&param, module_data, NULL, particle);
+    energy_parameters(&param, module_data, energy);
+    GET_ATTRIBUTE(&length, PyFloat_AsDouble, element, "Length");
+    double gamma0 = param.gamma0;
+    double betagamma0 = sqrt(gamma0*gamma0 - 1.0);
+
+    track_function integrator = track_ptr->FunctionHandle;
+    PyObject *pyintegrator = track_ptr->PyFunctionHandle;
+    atVelocityShift(drin, num_particles, 0.5*length, gamma0, betagamma0);
     if (pyintegrator) {
         PyObject *res = PyObject_CallFunctionObjArgs(pyintegrator, rin, element, NULL);
         if (!res) return NULL;
@@ -483,6 +487,7 @@ static PyObject *elem_pass(PyObject *self, PyObject *args, PyObject *kwargs)
         if (!elem_data) return NULL;
         free(elem_data);
     }
+    atVelocityShift(drin, num_particles, 0.5*length, gamma0, betagamma0);
     Py_INCREF(rin);
     return (PyObject *) rin;
 }
@@ -490,11 +495,9 @@ static PyObject *elem_pass(PyObject *self, PyObject *args, PyObject *kwargs)
 static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
 {
     static char *kwlist[] = {"", "", "energy", "particle", NULL};
-    track_function integrator;
-    PyObject *pyintegrator;
-    double orb[6];
     struct parameters param;
-    struct LibraryListElement *track_function;
+    double length = 0.0;
+    double orb[6];
     npy_intp dims[2] = {6, 6};
 
     /* Positional parameters */
@@ -513,9 +516,7 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
         &energy, module_data->particle_type, &particle)) {
         return NULL;
     }
-    lattice_parameters(&param, module_data, NULL, particle);
-    energy_parameters(&param, module_data, energy);
-
+    /* Validate input */
     if (PyArray_DIM(rin,0) != 6) {
         return PyErr_Format(PyExc_ValueError, "rin is not 6D");
     }
@@ -525,11 +526,19 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
     if ((PyArray_FLAGS(rin) & NPY_ARRAY_FARRAY_RO) != NPY_ARRAY_FARRAY_RO) {
         return PyErr_Format(PyExc_ValueError, "rin is not Fortran-aligned");
     }
+    struct LibraryListElement* track_ptr = get_track_function(module_data, element);
+    if (!track_ptr) return NULL;
     npy_uint32 num_particles = (PyArray_SIZE(rin)/6);
     if (num_particles != 1) {
         return PyErr_Format(PyExc_ValueError, "Number of particles should be 1");
     }
     const double *drin = (const double *)PyArray_DATA(rin);
+
+    lattice_parameters(&param, module_data, NULL, particle);
+    energy_parameters(&param, module_data, energy);
+    GET_ATTRIBUTE(&length, PyFloat_AsDouble, element, "Length");
+    double gamma0 = param.gamma0;
+    double betagamma0 = sqrt(gamma0*gamma0 - 1.0);
 
     for (int i = 0; i < 6; i++) orb[i] = drin[i];
 
@@ -537,10 +546,9 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
     double *bdiff = (double *)PyArray_DATA((PyArrayObject *)pbdiff);
     param.bdiff = bdiff;
 
-    track_function = get_track_function(module_data, element);
-    if (!track_function) return error_return(0, 1, pbdiff);
-    integrator = track_function->FunctionHandle;
-    pyintegrator = track_function->PyFunctionHandle;
+    track_function integrator = track_ptr->FunctionHandle;
+    PyObject *pyintegrator = track_ptr->PyFunctionHandle;
+    atVelocityShift(drin, num_particles, 0.5*length, gamma0, betagamma0);
     if (pyintegrator) {
         PyObject *res = PyObject_CallFunctionObjArgs(pyintegrator, rin, element, NULL);
         if (!res) return error_return(0, 1, pbdiff);
@@ -550,9 +558,9 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
         if (!elem_data) return error_return(0, 1, pbdiff);
         free(elem_data);
     }
+    atVelocityShift(drin, num_particles, 0.5*length, gamma0, betagamma0);
     return pbdiff;
 }
-
 
 static int catpass_exec(PyObject *self)
 {

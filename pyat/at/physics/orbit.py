@@ -1,8 +1,10 @@
 """
 Closed orbit related functions
 """
-
+import math
 import numpy
+import numpy as np
+
 from at.constants import clight
 from at.lattice import AtError, AtWarning, check_6d, DConstant, Orbit
 from at.lattice import Lattice, get_s_pos, Refpts, frequency_control
@@ -10,13 +12,7 @@ from at.tracking import internal_lpass
 from .energy_loss import ELossMethod, get_timelag_fromU0
 import warnings
 
-__all__ = ["find_orbit", "find_orbit4", "find_orbit6", "find_sync_orbit"]
-
-
-def _betarel_ratio(betarel0, dp):
-    """:math:`\\beta/\\beta_0` for a momentum deviation *dp*."""
-    momentum = 1.0 + dp
-    return momentum / numpy.sqrt(1.0 - betarel0 * betarel0 + (betarel0 * momentum) ** 2)
+__all__ = ['find_orbit4', 'find_sync_orbit', 'find_orbit6', 'find_orbit']
 
 
 @check_6d(False)
@@ -34,11 +30,11 @@ def _orbit_dp(ring: Lattice, dp: float = None, guess: Orbit = None, **kwargs):
     #     squares fitting to determine x when ax = b
     # f(r_n) - r_n is denoted b
     # f'(r_n) is the 4x4 jacobian, denoted j4
-    keep_lattice = kwargs.pop("keep_lattice", False)
-    convergence = kwargs.pop("convergence", DConstant.OrbConvergence)
-    max_iterations = kwargs.pop("max_iterations", DConstant.OrbMaxIter)
-    xy_step = kwargs.pop("XYStep", DConstant.XYStep)
-    kwargs.pop("DPStep", DConstant.DPStep)
+    keep_lattice = kwargs.pop('keep_lattice', False)
+    convergence = kwargs.pop('convergence', DConstant.OrbConvergence)
+    max_iterations = kwargs.pop('max_iterations', DConstant.OrbMaxIter)
+    xy_step = kwargs.pop('XYStep', DConstant.XYStep)
+    kwargs.pop('DPStep', DConstant.DPStep)
     rem = kwargs.keys()
     if len(rem) > 0:
         raise AtError(f'Unexpected keywords for orbit_dp: {", ".join(rem)}')
@@ -47,7 +43,7 @@ def _orbit_dp(ring: Lattice, dp: float = None, guess: Orbit = None, **kwargs):
     ref_in[4] = 0.0 if dp is None else dp
 
     scaling = xy_step * numpy.array([1.0, 1.0, 1.0, 1.0])
-    delta_matrix = numpy.zeros((6, 5), order="F")
+    delta_matrix = numpy.zeros((6, 5), order='F')
     for i in range(4):
         delta_matrix[i, i] = scaling[i]
     id4 = numpy.asfortranarray(numpy.identity(4))
@@ -72,29 +68,19 @@ def _orbit_dp(ring: Lattice, dp: float = None, guess: Orbit = None, **kwargs):
         keep_lattice = True
 
     if itercount == max_iterations:
-        warnings.warn(
-            AtWarning("Maximum number of iterations reached. Possible non-convergence")
-        )
+        warnings.warn(AtWarning('Maximum number of iterations reached. '
+                                'Possible non-convergence'))
     return ref_in
 
 
 @check_6d(False)
-def _orbit_dct(
-    ring: Lattice,
-    dct: float | None = None,
-    guess: Orbit = None,
-    dt: float | None = None,
-    **kwargs,
-):
-    """Solver for fixed ct (*dct*) or time delay (*dt*) per turn."""
-    if dct is not None and dt is not None:
-        msg = "Only one of dct and dt may be specified"
-        raise AtError(msg)
-    keep_lattice = kwargs.pop("keep_lattice", False)
-    convergence = kwargs.pop("convergence", DConstant.OrbConvergence)
-    max_iterations = kwargs.pop("max_iterations", DConstant.OrbMaxIter)
-    xy_step = kwargs.pop("XYStep", DConstant.XYStep)
-    kwargs.pop("DPStep", DConstant.DPStep)
+def _orbit_dct(ring: Lattice, dct: float = None, guess: Orbit = None, **kwargs):
+    """Solver for fixed path lengthening"""
+    keep_lattice = kwargs.pop('keep_lattice', False)
+    convergence = kwargs.pop('convergence', DConstant.OrbConvergence)
+    max_iterations = kwargs.pop('max_iterations', DConstant.OrbMaxIter)
+    xy_step = kwargs.pop('XYStep', DConstant.XYStep)
+    kwargs.pop('DPStep', DConstant.DPStep)
     rem = kwargs.keys()
     if len(rem) > 0:
         raise AtError(f'Unexpected keywords for orbit_dct: {", ".join(rem)}')
@@ -102,22 +88,18 @@ def _orbit_dct(
     ref_in = numpy.zeros((6,)) if guess is None else numpy.copy(guess)
 
     scaling = xy_step * numpy.array([1.0, 1.0, 1.0, 1.0, 1.0])
-    delta_matrix = numpy.zeros((6, 6), order="F")
+    delta_matrix = numpy.zeros((6, 6), order='F')
     for i in range(5):
         delta_matrix[i, i] = scaling[i]
-    theta5 = numpy.zeros((5,), order="F")
+    theta5 = numpy.zeros((5,), order='F')
     theta5[4] = 0.0 if dct is None else dct
-    id5 = numpy.zeros((5, 5), order="F")
+    id5 = numpy.zeros((5, 5), order='F')
     for i in range(4):
         id5[i, i] = 1.0
     idx = numpy.array([0, 1, 2, 3, 5])
-    betarel0 = ring.beta
     change = 1
     itercount = 0
     while (change > convergence) and itercount < max_iterations:
-        if dt is not None:
-            betarel = betarel0 * _betarel_ratio(betarel0, ref_in[4])
-            theta5[4] = betarel * clight * dt
         in_mat = ref_in.reshape((6, 1)) + delta_matrix
         _ = internal_lpass(ring, in_mat, refpts=[], keep_lattice=keep_lattice)
         # the reference particle after one turn
@@ -136,23 +118,16 @@ def _orbit_dct(
         keep_lattice = True
 
     if itercount == max_iterations:
-        warnings.warn(
-            AtWarning("Maximum number of iterations reached. Possible non-convergence")
-        )
+        warnings.warn(AtWarning('Maximum number of iterations reached. '
+                                'Possible non-convergence'))
     return ref_in
 
 
-def find_orbit4(
-    ring: Lattice,
-    dp: float = None,
-    refpts: Refpts = None,
-    *,
-    dct: float = None,
-    df: float = None,
-    orbit: Orbit = None,
-    keep_lattice: bool = False,
-    **kwargs,
-):
+def find_orbit4(ring: Lattice, dp: float = None, refpts: Refpts = None, *,
+                dct: float = None,
+                df: float = None,
+                orbit: Orbit = None,
+                keep_lattice: bool = False, **kwargs):
     r"""Gets the 4D closed orbit for a given dp
 
     Finds the closed orbit in the 4-d transverse phase space by numerically
@@ -186,8 +161,8 @@ def find_orbit4(
         dp:             Momentum deviation. Defaults to 0
         refpts:         Observation points.
           See ":ref:`Selecting elements in a lattice <refpts>`"
-        dct:            Change of ct per turn [m]. If specified, *dp* is ignored and
-          the off-momentum is deduced from *dct*.
+        dct:            Path lengthening. If specified, *dp* is ignored and
+          the off-momentum is deduced from the path lengthening.
         df:             Deviation from the nominal RF frequency. If specified,
           *dp* is ignored and the off-momentum is deduced from the frequency
           deviation.
@@ -217,15 +192,13 @@ def find_orbit4(
         :py:func:`find_sync_orbit`, :py:func:`find_orbit6`
     """
     if len([v for v in (dp, dct, df) if v is not None]) > 1:
-        raise AtError(
-            "For off-momentum specification, only one of "
-            "dp, dct and df may be specified"
-        )
+        raise AtError("For off-momentum specification, only one of "
+                      "dp, dct and df may be specified")
     if orbit is None:
         if df is not None:
             frf = ring.cell_revolution_frequency * ring.cell_harmnumber
-            dt = -ring.cell_length * df / (frf + df) / (ring.beta * clight)
-            orbit = _orbit_dct(ring, dt=dt, keep_lattice=keep_lattice, **kwargs)
+            dct = -ring.cell_length * df / (frf+df)
+            orbit = _orbit_dct(ring, dct, keep_lattice=keep_lattice, **kwargs)
         elif dct is not None:
             orbit = _orbit_dct(ring, dct, keep_lattice=keep_lattice, **kwargs)
         else:
@@ -236,24 +209,17 @@ def find_orbit4(
     if ring.refcount(refpts) == 0:
         all_points = numpy.empty((0, 6), dtype=float)
     else:
-        all_points = internal_lpass(
-            ring, orbit.copy(order="K"), refpts=refpts, keep_lattice=keep_lattice
-        )
+        all_points = internal_lpass(ring, orbit.copy(order='K'), refpts=refpts,
+                                    keep_lattice=keep_lattice)
         all_points = numpy.squeeze(all_points, axis=(1, 3)).T
     return orbit, all_points
 
 
-def find_sync_orbit(
-    ring: Lattice,
-    dct: float = None,
-    refpts: Refpts = None,
-    *,
-    dp: float = None,
-    df: float = None,
-    orbit: Orbit = None,
-    keep_lattice: bool = False,
-    **kwargs,
-):
+def find_sync_orbit(ring: Lattice, dct: float = None, refpts: Refpts = None, *,
+                    dp: float = None,
+                    df: float = None,
+                    orbit: Orbit = None,
+                    keep_lattice: bool = False, **kwargs):
     r"""Gets the 4D closed orbit for a given dct
 
     Finds the closed orbit, synchronous with the RF cavity (first 5
@@ -285,7 +251,7 @@ def find_sync_orbit(
     Parameters:
         ring:           Lattice description (:py:attr:`~.Lattice.is_6d` must be
           :py:obj:`False`)
-        dct:            Change of ct per turn [m].
+        dct:            Path lengthening.
         refpts:         Observation points.
           See ":ref:`Selecting elements in a lattice <refpts>`"
         dp:             Momentum deviation. Defaults to :py:obj:`None`
@@ -318,51 +284,60 @@ def find_sync_orbit(
         :py:func:`find_orbit4`, :py:func:`find_orbit6`
     """
     if len([v for v in (dp, dct, df) if v is not None]) > 1:
-        raise AtError(
-            "For off-momentum specification, only one of "
-            "dp, dct and df may be specified"
-        )
+        raise AtError("For off-momentum specification, only one of "
+                      "dp, dct and df may be specified")
     if orbit is None:
         if df is not None:
             frf = ring.cell_revolution_frequency * ring.cell_harmnumber
-            dt = -ring.cell_length * df / (frf + df) / (ring.beta * clight)
-            orbit = _orbit_dct(ring, dt=dt, keep_lattice=keep_lattice, **kwargs)
+            dct = -ring.cell_length * df / (frf+df)
+            orbit = _orbit_dct(ring, dct, keep_lattice=keep_lattice, **kwargs)
         elif dp is not None:
             orbit = _orbit_dp(ring, dp, keep_lattice=keep_lattice, **kwargs)
         else:
-            orbit = _orbit_dct(ring, dct, keep_lattice=keep_lattice, **kwargs)
+            orbit = _orbit_dct(ring, dct,  keep_lattice=keep_lattice, **kwargs)
         keep_lattice = True
 
     # bug in numpy < 1.13
     if ring.refcount(refpts) == 0:
         all_points = numpy.empty((0, 6), dtype=float)
     else:
-        all_points = internal_lpass(
-            ring, orbit.copy(order="K"), refpts=refpts, keep_lattice=keep_lattice
-        )
+        all_points = internal_lpass(ring, orbit.copy(order='K'), refpts=refpts,
+                                    keep_lattice=keep_lattice)
         all_points = numpy.squeeze(all_points, axis=(1, 3)).T
     return orbit, all_points
 
 
-def _orbit6(ring: Lattice, cavpts=None, guess=None, keep_lattice=False, **kwargs):
+def _orbit6(ring: Lattice, cavpts=None, guess=None, keep_lattice=False,
+            **kwargs):
     """Solver for 6D motion"""
-    convergence = kwargs.pop("convergence", DConstant.OrbConvergence)
-    max_iterations = kwargs.pop("max_iterations", DConstant.OrbMaxIter)
-    xy_step = kwargs.pop("XYStep", DConstant.XYStep)
-    dp_step = kwargs.pop("DPStep", DConstant.DPStep)
-    method = kwargs.pop("method", ELossMethod.TRACKING)
+    convergence = kwargs.pop('convergence', DConstant.OrbConvergence)
+    max_iterations = kwargs.pop('max_iterations', DConstant.OrbMaxIter)
+    xy_step = kwargs.pop('XYStep', DConstant.XYStep)
+    dp_step = kwargs.pop('DPStep', DConstant.DPStep)
+    method = kwargs.pop('method', ELossMethod.TRACKING)
     rem = kwargs.keys()
     if len(rem) > 0:
         raise AtError(f'Unexpected keywords for orbit6: {", ".join(rem)}')
 
-    betarel0 = ring.beta
+    if ring.particle.rest_energy == 0.0:
+        # noinspection PyUnusedLocal
+        def beta(r):
+            return 1.0
+    else:
+        gamma0 = ring.gamma
+        bg0 = math.sqrt(gamma0 * gamma0 - 1.0)
+
+        def beta(r):
+            bg = bg0 * (1.0+r[4])
+            bet = bg/math.sqrt(1.0 + bg*bg)
+            return bet
+
     l0 = get_s_pos(ring, len(ring))[0]
     f_rf = ring.get_rf_frequency()
-    harm_number = round(f_rf * l0 / betarel0 / clight)
-    dct = betarel0 * clight * harm_number / f_rf - l0
+    harm_number = round(f_rf*l0/ring.beta/clight)
 
     if guess is None:
-        ref_in = numpy.zeros((6,), order="F")
+        ref_in = numpy.zeros((6,), order='F')
         try:
             _, dt = get_timelag_fromU0(ring, method=method, cavpts=cavpts)
         except AtError as exc:
@@ -370,21 +345,21 @@ def _orbit6(ring: Lattice, cavpts=None, guess=None, keep_lattice=False, **kwargs
         ref_in[5] = -dt
     else:
         ref_in = numpy.copy(guess)
+    with np.printoptions(floatmode="unique"):
+        print(ref_in)
 
     theta = numpy.zeros((6,))
 
-    scaling = xy_step * numpy.array(
-        [1.0, 1.0, 1.0, 1.0, 0.0, 0.0]
-    ) + dp_step * numpy.array([0.0, 0.0, 0.0, 0.0, 1.0, 1.0])
+    scaling = xy_step * numpy.array([1.0, 1.0, 1.0, 1.0, 0.0, 0.0]) + \
+        dp_step * numpy.array([0.0, 0.0, 0.0, 0.0, 1.0, 1.0])
     delta_matrix = numpy.asfortranarray(
-        numpy.concatenate((numpy.diag(scaling), numpy.zeros((6, 1))), axis=1)
-    )
+        numpy.concatenate((numpy.diag(scaling), numpy.zeros((6, 1))), axis=1))
 
     id6 = numpy.asfortranarray(numpy.identity(6))
     change = 1
     itercount = 0
     while (change > convergence) and itercount < max_iterations:
-        theta[5] = dct * _betarel_ratio(betarel0, ref_in[4])
+        theta[5] = beta(ref_in) * (clight * harm_number / f_rf - l0 / ring.beta)
         in_mat = ref_in.reshape((6, 1)) + delta_matrix
         _ = internal_lpass(ring, in_mat, refpts=[], keep_lattice=keep_lattice)
         # the reference particle after one turn
@@ -404,22 +379,15 @@ def _orbit6(ring: Lattice, cavpts=None, guess=None, keep_lattice=False, **kwargs
         keep_lattice = True
 
     if itercount == max_iterations:
-        warnings.warn(
-            AtWarning("Maximum number of iterations reached. Possible non-convergence")
-        )
+        warnings.warn(AtWarning('Maximum number of iterations reached. '
+                                'Possible non-convergence'))
     return ref_in
 
 
 # noinspection PyIncorrectDocstring
 @frequency_control
-def find_orbit6(
-    ring: Lattice,
-    refpts: Refpts = None,
-    *,
-    orbit: Orbit = None,
-    keep_lattice: bool = False,
-    **kwargs,
-):
+def find_orbit6(ring: Lattice, refpts: Refpts = None, *,
+                orbit: Orbit = None, keep_lattice: bool = False, **kwargs):
     r"""Gets the closed orbit in the full 6-D phase space
 
     Finds the closed orbit in the full 6-D phase space
@@ -457,7 +425,7 @@ def find_orbit6(
         6.  ``dp``, ``dct`` and ``df`` arguments are applied with respect
             to the **NOMINAL** on-momentum frequency. They overwrite
             exisiting frequency offsets
-
+            
 
     Parameters:
         ring:           Lattice description
@@ -502,9 +470,8 @@ def find_orbit6(
     if ring.refcount(refpts) == 0:
         all_points = numpy.empty((0, 6), dtype=float)
     else:
-        all_points = internal_lpass(
-            ring, orbit.copy(order="K"), refpts=refpts, keep_lattice=keep_lattice
-        )
+        all_points = internal_lpass(ring, orbit.copy(order='K'), refpts=refpts,
+                                    keep_lattice=keep_lattice)
         all_points = numpy.squeeze(all_points, axis=(1, 3)).T
     return orbit, all_points
 
@@ -531,7 +498,7 @@ def find_orbit(ring, refpts: Refpts = None, **kwargs):
           orbit if it is already known. :py:func:`find_orbit` propagates it
           to the specified *refpts*.
         dp (float):             Momentum deviation. Defaults to :py:obj:`None`
-        dct (float):            Change of ct per turn [m]. Defaults to :py:obj:`None`
+        dct (float):            Path lengthening. Defaults to :py:obj:`None`
         df (float):             Deviation from the nominal RF frequency.
           Defaults to :py:obj:`None`
         guess (Orbit):          (6,) initial value for the closed orbit.

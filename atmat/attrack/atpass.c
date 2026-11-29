@@ -9,6 +9,7 @@
 #include <omp.h>
 #endif /*_OPENMP*/
 #include "attypes.h"
+#include "atvelocity.h"
 #include "elempass.h"
 #include "atrandom.c"
 #include "ringproperties.c"
@@ -288,6 +289,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     int ihist, lhist;
     mxDouble *histbuf = NULL;
     struct parameters param;
+    double beta0, gamma0, betagamma0;
 
     #ifdef _OPENMP
     int maxthreads;
@@ -410,16 +412,20 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         pass_mode = USE_LOCAL_COPY;
     }
 
-    param.RingLength = lattice_length;
     if (param.rest_energy == 0.0) {
-        param.T0 = param.RingLength/C0;
+        gamma0 = 0.0;
+        betagamma0 = 0.0;
+        beta0 = 1.0;
     }
     else {
-        /*  Only relativistic tracking is implemented: keep everything consistent
-        param.T0 = param.RingLength/param->beta0/C0;
-        */
-        param.T0 = param.RingLength/C0;
+        gamma0 = param.energy/param.rest_energy;
+        betagamma0 = sqrt(gamma0*gamma0 - 1.0);
+        beta0 = betagamma0/gamma0;
     }
+    param.RingLength = lattice_length;
+    param.T0 = param.RingLength/beta0/C0;
+    para.gamma0 = gamma0;
+    param.beta0 = beta0;
 
     if (nrhs >= 5) {    /* subtract 1 for C numbering: 0 to num_elements-1 */
         int nref;
@@ -521,6 +527,8 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
             if (mxPre) {                            /* Pre-tracking optional function */
                 drin=passhook(mxPassArg1, *element, mxPre);
             }
+            /* non-relativistic time of flight, entrance half */
+            atVelocityShift(drin, num_particles, 0.5*(*elem_length), gamma0, betagamma0);
             if (*integrator) {                      /* pointer to a TrackFunction */
 				*elemdata = (*integrator)(*element,*elemdata,drin,num_particles,&param);
 			}
@@ -530,6 +538,8 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
             else {                                  /* M-File */
                 drin=passmfile(mxPassArg1+1, *element);
             }
+            /* non-relativistic time of flight, exit half */
+            atVelocityShift(drin, num_particles, 0.5*(*elem_length), gamma0, betagamma0);
             if (mxPost) {                           /* Post-tracking optional function */
                 drin=passhook(mxPassArg1, *element, mxPost);
             }
