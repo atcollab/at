@@ -553,7 +553,7 @@ def _linopt(
         datas = (orbs, ms, spos)
         length = ring.get_s_pos(len(ring))[0]
         damping_rates = -np.log(np.absolute(vps))
-        damping_times = length / clight / damping_rates
+        damping_times = length / (ring.beta * clight) / damping_rates
     else:  # 4D processing
         kwargs["keep_lattice"] = True
         dpup = orb0[4] + 0.5 * dp_step

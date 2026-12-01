@@ -2,14 +2,14 @@ from __future__ import annotations
 
 __all__ = ["RingParameters", "radiation_parameters", "envelope_parameters"]
 
-from math import pi, sqrt, asin, cos
+from math import pi, sqrt, cos
 
 import numpy as np
 from numpy import nan
 
-from .energy_loss import get_energy_loss
+from .energy_loss import get_energy_loss, _synchronous_phase
 from .radiation import get_radiation_integrals, ohmi_envelope
-from ..constants import clight, Cgamma, Cq
+from ..constants import clight, _cgamma, _cq
 from ..lattice import Lattice, Orbit, AtError
 
 
@@ -127,8 +127,8 @@ def radiation_parameters(
     E0 = ring.energy
     gamma = ring.gamma
     gamma2 = gamma * gamma
-    beta = sqrt(1.0 - 1.0 / gamma2)
-    U0 = Cgamma / 2.0 / pi * E0**4 * rp.i2
+    beta = ring.beta
+    U0 = _cgamma(ring.particle) / 2.0 / pi * E0**4 * rp.i2
     Jx = 1.0 - rp.i4 / rp.i2
     Jz = 1.0
     Je = 2.0 + rp.i4 / rp.i2
@@ -137,10 +137,10 @@ def radiation_parameters(
     ct = 2.0 * E0 / U0 * revolution_period
     rp.E0 = E0
     rp.U0 = U0
-    emitx = Cq * gamma2 * rp.i5 / Jx / rp.i2
+    emitx = _cq(ring.particle) * gamma2 * rp.i5 / Jx / rp.i2
     alphac = rp.i1 / circumference
-    etac = 1.0 / gamma2 - alphac
-    rp.sigma_e = sqrt(Cq * gamma2 * rp.i3 / Je / rp.i2)
+    etac = 1.0 - beta * beta - alphac
+    rp.sigma_e = sqrt(_cq(ring.particle) * gamma2 * rp.i3 / Je / rp.i2)
     try:
         voltage = ring.rf_voltage
     except AtError:
@@ -151,9 +151,12 @@ def radiation_parameters(
         rp.sigma_l = nan
     else:
         rp.voltage = voltage
-        egain = abs(ring.particle.charge) * voltage
-        rp.phi_s = (pi - asin(U0 / egain)) if U0 <= egain else nan
-        nu_s = sqrt(abs(etac * ring.harmonic_number * egain * cos(rp.phi_s)
+        energy_gain = -ring.particle.charge * voltage
+        if U0 <= abs(energy_gain):
+            rp.phi_s = _synchronous_phase(ring, U0, voltage, etac)
+        else:
+            rp.phi_s = nan
+        nu_s = sqrt(abs(etac * ring.harmonic_number * energy_gain * cos(rp.phi_s)
                         / E0 / 2.0 / pi)) / beta
         rp.f_s = nu_s / revolution_period
         rp.sigma_l = beta * abs(etac) * circumference / 2.0 / pi / nu_s * rp.sigma_e
@@ -217,7 +220,7 @@ def envelope_parameters(
     alpha = 1.0 / rp.Tau
     rp.J = 4.0 * alpha / np.sum(alpha)
     rp.tunes6, _ = np.modf(ring.periodicity * beamdata.tunes)
-    rp.phi_s = pi - np.arcsin(rp.U0 / (abs(ring.particle.charge) * voltage))
+    rp.phi_s = _synchronous_phase(ring, rp.U0, voltage)
     rp.voltage = voltage
     rp.f_s = rp.tunes6[2] * rev_freq
     rp.emittances = beamdata.mode_emittances

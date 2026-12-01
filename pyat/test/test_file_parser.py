@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose as assert_close
 
-from at import UnorderedParser, MadxParser, Mad8Parser, ElegantParser, AtWarning
+from at import UnorderedParser, MadxParser, Mad8Parser, ElegantParser
 
 __all__ = []
 

@@ -5,7 +5,7 @@ __all__ = ["get_mcf", "get_slip_factor", "get_revolution_frequency"]
 
 import numpy as np
 
-from .orbit import find_orbit4
+from .orbit import find_orbit4, _betarel_ratio
 from ..constants import clight
 from ..lattice import DConstant, Lattice, check_6d, get_s_pos
 from ..tracking import internal_lpass
@@ -56,16 +56,16 @@ def get_mcf(
     fp = np.stack(fp_i, axis=0).T  # generate a Fortran contiguous array
     b = np.squeeze(internal_lpass(ring, fp, keep_lattice=True), axis=(2, 3))
     ring_length = get_s_pos(ring, len(ring))
-    if ring.particle.rest_energy == 0.0:
-        dl = b[5]
-    else:
-        gamma0 = ring.gamma
-        betgam0 = np.sqrt(gamma0 * gamma0 - 1.0)
-        p = 1.0 + b[4]
-        gamma = np.sqrt(1.0 + (betgam0 * p) ** 2)
-        dl = b[5] + ring_length[0] * b[4] * (1.0 + p) / (gamma * (gamma + p * gamma0))
-    p = np.polynomial.Polynomial.fit(b[4], dl, deg=fit_order).convert().coef
-    alphac = p[1:] / ring_length[0]
+    betarel0 = ring.beta
+    invbetagamma2 = 1.0 / betarel0**2 - 1.0
+    momentum = 1.0 + b[4]
+    energy = np.sqrt(momentum * momentum + invbetagamma2)
+    path_lengthening = b[5] + ring_length[0] * invbetagamma2 * b[4] * (
+        1.0 + momentum
+    ) / (energy * (energy + momentum / betarel0))
+    fit = np.polynomial.Polynomial.fit(b[4], path_lengthening, deg=fit_order)
+    coef = fit.convert().coef
+    alphac = coef[1:] / ring_length[0]
     return alphac[0] if len(alphac) < 2 else alphac
 
 
@@ -84,8 +84,7 @@ def get_slip_factor(ring: Lattice, **kwargs) -> float:
     Returns:
         eta (float):    Slip factor :math:`\eta`
     """
-    gamma = ring.gamma
-    etac = 1.0 / gamma / gamma - get_mcf(ring, **kwargs)
+    etac = 1.0 - ring.beta**2 - get_mcf(ring, **kwargs)
     return etac
 
 
@@ -112,12 +111,7 @@ def get_revolution_frequency(
         rnorad = ring.disable_6d(copy=True) if ring.is_6d else ring
         orbit = internal_lpass(rnorad, rnorad.find_orbit4(dp=dp)[0])
         dct = np.squeeze(orbit)[5]
-        if ring.particle.rest_energy == 0.0:
-            beta = 1.0
-        else:
-            betgam = np.sqrt(ring.gamma * ring.gamma - 1.0) * (1.0 + dp)
-            beta = betgam / np.sqrt(1.0 + betgam * betgam)
-        cell_frev = clight / (lcell / ring.beta + dct / beta)
+        cell_frev = ring.beta * clight / (lcell + dct / _betarel_ratio(ring.beta, dp))
     elif df is not None:
         cell_frev += df / ring.cell_harmnumber
     return cell_frev / ring.periodicity
