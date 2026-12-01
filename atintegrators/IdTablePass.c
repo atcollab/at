@@ -31,8 +31,8 @@ struct elem {
     double *R2;
     double *T1;
     double *T2;
-    double *EApertures;
     double *RApertures;
+    double *EApertures;
 };
 
 double *GLOBAL_x_map, *GLOBAL_y_map;
@@ -75,13 +75,13 @@ void IdKickMapModelPass(double *r, double le, double *xkick1, double *ykick1,
     for (int c=0; c<num_particles; c++) {
         double *r6 = r+c*6;
         if (!atIsNaN(r6[0])) {
+            /* Misalignment at entrance */
+            if (T1) ATaddvv(r6,T1);
+            if (R1) ATmultmv(r6,R1);
             /* Check physical apertures at the entrance of the magnet */
             if (RApertures) checkiflostRectangularAp(r6, RApertures);
             if (EApertures) checkiflostEllipticalAp(r6, EApertures);
             checkiflostRectangularAp(r6, limitsptr);
-            /* Misalignment at entrance */
-            if (T1) ATaddvv(r6,T1);
-            if (R1) ATmultmv(r6,R1);
             /*Tracking in the main body*/
             for (ns=0; ns<Nslice; ns++) { /* Loop over slices*/
                 DRIFT(r6, L1, 0.0, NULL);
@@ -96,13 +96,13 @@ void IdKickMapModelPass(double *r, double le, double *xkick1, double *ykick1,
                 }
                 DRIFT(r6, L1, 0.0, NULL);
             }
-            /* Misalignment at exit */
-            if (R2) ATmultmv(r6,R2);
-            if (T2) ATaddvv(r6,T2);
             /* Check physical apertures at the exit of the magnet */
             if (RApertures) checkiflostRectangularAp(r6, RApertures);
             if (EApertures) checkiflostEllipticalAp(r6, EApertures);
             checkiflostRectangularAp(r6, limitsptr);
+            /* Misalignment at exit */
+            if (R2) ATmultmv(r6,R2);
+            if (T2) ATaddvv(r6,T2);
         }
     }
 }
