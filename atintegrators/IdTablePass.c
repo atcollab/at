@@ -31,6 +31,8 @@ struct elem {
     double *R2;
     double *T1;
     double *T2;
+    double *RApertures;
+    double *EApertures;
 };
 
 double *GLOBAL_x_map, *GLOBAL_y_map;
@@ -50,24 +52,26 @@ static double get_kick(double *r6, double *ktable)
 
 void IdKickMapModelPass(double *r, double le, double *xkick1, double *ykick1,
         double *xkick, double *ykick, double *x_map, double *y_map,int nx_map,int ny_map, int Nslice,
-        double *T1, double *T2, double *R1, double *R2, int num_particles)
+        double *T1, double *T2, double *R1, double *R2,
+        double *EApertures, double *RApertures,
+        int num_particles)
 {
     double deltaxp, deltayp, limitsptr[4];
     int ns;
     double L1 = le/(2*Nslice);
-    
+
     /*Act as AperturePass*/
     limitsptr[0]=x_map[0];
     limitsptr[1]=x_map[nx_map-1];
     limitsptr[2]=y_map[0];
     limitsptr[3]=y_map[ny_map-1];
-    
-    /*globalize*/    
+
+    /*globalize*/
     GLOBAL_x_map=x_map;
     GLOBAL_y_map=y_map;
     GLOBAL_nx_map=nx_map;
     GLOBAL_ny_map=ny_map;
-    
+
     for (int c=0; c<num_particles; c++) {
         double *r6 = r+c*6;
         if (!atIsNaN(r6[0])) {
@@ -75,6 +79,8 @@ void IdKickMapModelPass(double *r, double le, double *xkick1, double *ykick1,
             if (T1) ATaddvv(r6,T1);
             if (R1) ATmultmv(r6,R1);
             /* Check physical apertures at the entrance of the magnet */
+            if (RApertures) checkiflostRectangularAp(r6, RApertures);
+            if (EApertures) checkiflostEllipticalAp(r6, EApertures);
             checkiflostRectangularAp(r6, limitsptr);
             /*Tracking in the main body*/
             for (ns=0; ns<Nslice; ns++) { /* Loop over slices*/
@@ -90,6 +96,10 @@ void IdKickMapModelPass(double *r, double le, double *xkick1, double *ykick1,
                 }
                 DRIFT(r6, L1, 0.0, NULL);
             }
+            /* Check physical apertures at the exit of the magnet */
+            if (RApertures) checkiflostRectangularAp(r6, RApertures);
+            if (EApertures) checkiflostEllipticalAp(r6, EApertures);
+            checkiflostRectangularAp(r6, limitsptr);
             /* Misalignment at exit */
             if (R2) ATmultmv(r6,R2);
             if (T2) ATaddvv(r6,T2);
@@ -106,6 +116,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         double Length, *xkick, *ykick, *x_map, *y_map;
         double *xkick1, *ykick1;
         double *R1, *R2, *T1, *T2;
+        double *RApertures, *EApertures;
         Length=atGetDouble(ElemData,"Length"); check_error();
         xkick=atGetDoubleArraySz(ElemData,"xkick", &ny_map, &nx_map); check_error();
         /* the third input of atGetDoubleArraySz is a pointer for the 
@@ -123,6 +134,8 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         R2=atGetOptionalDoubleArray(ElemData,"R2"); check_error();
         T1=atGetOptionalDoubleArray(ElemData,"T1"); check_error();
         T2=atGetOptionalDoubleArray(ElemData,"T2"); check_error();
+        EApertures=atGetOptionalDoubleArray(ElemData,"EApertures"); check_error();
+        RApertures=atGetOptionalDoubleArray(ElemData,"RApertures"); check_error();
         Elem = (struct elem*)atMalloc(sizeof(struct elem));
         Elem->Length=Length;
         Elem->xkick=xkick;
@@ -138,10 +151,14 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->R2=R2;
         Elem->T1=T1;
         Elem->T2=T2;
+        Elem->EApertures=EApertures;
+        Elem->RApertures=RApertures;
     }
     IdKickMapModelPass(r_in, Elem->Length, Elem->xkick1, Elem->ykick1,
             Elem->xkick, Elem->ykick, Elem->x_map, Elem->y_map, Elem->nx_map, Elem->ny_map,Elem->Nslice,
-            Elem->T1, Elem->T2, Elem->R1, Elem->R2, num_particles);
+            Elem->T1, Elem->T2, Elem->R1, Elem->R2,
+            Elem->EApertures, Elem->RApertures,
+            num_particles);
     return Elem;
 }
 
@@ -159,6 +176,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         double Length, *xkick, *ykick, *x_map, *y_map;
         double *xkick1, *ykick1;
         double *R1, *R2, *T1, *T2;
+        double *EApertures, *RApertures;
         Length=atGetDouble(ElemData,"Length"); check_error();
         xkick=atGetDoubleArraySz(ElemData,"xkick", &ny_map, &nx_map); check_error();
         /* the third input of atGetDoubleArraySz is a pointer for the 
@@ -176,11 +194,15 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         R2=atGetOptionalDoubleArray(ElemData,"R2"); check_error();
         T1=atGetOptionalDoubleArray(ElemData,"T1"); check_error();
         T2=atGetOptionalDoubleArray(ElemData,"T2"); check_error();
+        EApertures=atGetOptionalDoubleArray(ElemData,"EApertures"); check_error();
+        RApertures=atGetOptionalDoubleArray(ElemData,"RApertures"); check_error();
         /* ALLOCATE memory for the output array of the same size as the input  */
         plhs[0] = mxDuplicateArray(prhs[1]);
         r_in = mxGetDoubles(plhs[0]);
         IdKickMapModelPass(r_in, Length, xkick1, ykick1, xkick, ykick, x_map, y_map,
-                nx_map, ny_map, Nslice, T1, T2, R1, R2, num_particles);
+                nx_map, ny_map, Nslice, T1, T2, R1, R2,
+                EApertures, RApertures,
+                num_particles);
     }
     else if (nrhs == 0) {
         /* return list of required fields */
@@ -194,13 +216,15 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         
         if (nlhs > 1) {
             /* Required and optional fields */
-            plhs[1] = mxCreateCellMatrix(6,1);
+            plhs[1] = mxCreateCellMatrix(8,1);
             mxSetCell(plhs[1],0,mxCreateString("xkick1"));
             mxSetCell(plhs[1],1,mxCreateString("ykick1"));
             mxSetCell(plhs[1],2,mxCreateString("T1"));
             mxSetCell(plhs[1],3,mxCreateString("T2"));
             mxSetCell(plhs[1],4,mxCreateString("R1"));
             mxSetCell(plhs[1],5,mxCreateString("R2"));
+            mxSetCell(plhs[1],6,mxCreateString("RApertures"));
+            mxSetCell(plhs[1],7,mxCreateString("EApertures"));
         }
     }
     else {

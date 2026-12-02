@@ -1,3 +1,4 @@
+#include "atelem.c"
 /***********************************************************************
 Expansion of the magnetic field in AT:
 
@@ -32,7 +33,7 @@ static double B2perp(double bx, double by, double x, double xpr, double y, doubl
 	return (SQR(by) + SQR(bx) + SQR(bx*ypr - by*xpr)) / v_norm2 ;
 }
 
-static void kick(double *r6, const double *A, const double *B, int max_order,
+static ForceInline void kick(double *r6, const double *A, const double *B, int max_order,
                  double L, double irho, double rad_const, double diff_const, double *bdiff)
 
 #elif defined CURVATURE_IN_B0
@@ -40,14 +41,14 @@ static void kick(double *r6, const double *A, const double *B, int max_order,
 #define KICK(r6, A, B, max_order, length, irho, rad_const, diff_const, bdiff) \
     kick(r6, A, B, max_order, length, irho)
 
-static void kick(double *r6, const double *A, const double *B, int max_order,
+static ForceInline void kick(double *r6, const double *A, const double *B, int max_order,
                  double L, double irho)
 #else
 
 #define KICK(r6, A, B, max_order, length, irho, rad_const, diff_const, bdiff) \
     kick(r6, A, B, max_order, length)
 
-static void kick(double *r6, const double *A, const double *B, int max_order,
+static ForceInline void kick(double *r6, const double *A, const double *B, int max_order,
                  double L)
 #endif /* RADIATION */
 {
@@ -102,11 +103,13 @@ theta  = --- B
     #endif
     double factor = L * (1.0  + (SQR(xpr) + SQR(ypr)) / 2.0) / SQR(p_norm);
 
+    #ifdef DIFFUSION
     /* Propagation of the diffusion matrix */
     if (bdiff) {
         thinkickM(r6, A, B, max_order, L, 0.0, bdiff);
         thinkickB(r6, ReSum, ImSum, diff_const, B2P, factor, bdiff);
     }
+    #endif /*DIFFUSION*/
 
     /* Momentum loss */
     r6[4] -= rad_const * B2P * factor;
