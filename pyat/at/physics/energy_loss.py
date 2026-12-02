@@ -139,13 +139,13 @@ def get_energy_loss(
         raise AtError(err_string)
 
 
-def _synchronous_phase(
+def _rf_phase(
     ring: Lattice,
     u0: float | None = None,
     voltage: float | None = None,
     slip_factor: float | None = None,
 ) -> float:
-    """Synchronous phase in [0, 2π), with energy gain -q·voltage.
+    """RF phase π - phi_s of the synchronous particle, with energy gain -q·voltage.
 
     Arguments default to the values of *ring*.
     """
@@ -156,12 +156,12 @@ def _synchronous_phase(
     if slip_factor is None:
         slip_factor = ring.disable_6d(copy=True).slip_factor
     energy_gain = -ring.particle.charge * voltage
-    phis = np.arcsin(u0 / abs(energy_gain))
-    if slip_factor <= 0.0:
-        phis = np.pi - phis
+    rf_phase = np.arcsin(u0 / abs(energy_gain))
+    if slip_factor > 0.0:
+        rf_phase = np.pi - rf_phase
     if energy_gain < 0.0:
-        phis += np.pi
-    return np.mod(phis, 2.0 * np.pi)
+        rf_phase -= np.pi
+    return rf_phase
 
 
 def _synchronous_points(
@@ -191,9 +191,11 @@ def _synchronous_points(
 
     imain = np.argmin(freq)
     period = beta * clight / freq[imain]
+    ct0 = tl0[imain] - 0.5 * period
     nsteps = int(np.ceil(npoints * np.amax(freq) / freq[imain]))
-    ct0 = tl0[imain] - 0.5 * period + 0.5 * period / (nsteps - 1)
+    step = period / (nsteps - 1)
     ctg = ct0 + np.linspace(0.0, period, nsteps)
+    ctg = np.concatenate(([ctg[0] - step], ctg, [ctg[-1] + step]))
     gg = g(ctg)
 
     def extremum(j):
@@ -221,6 +223,9 @@ def _synchronous_points(
     idx = np.flatnonzero(positive[:-1] != positive[1:])
 
     ct = np.array([brentq(g, ctg[j], ctg[j + 1], xtol=ts_tol * period) for j in idx])
+    in_period = (ct >= ct0 - 0.5 * step) & (ct < ct0 + period - 0.5 * step)
+    ct = ct[in_period]
+    idx = idx[in_period]
     kind = np.where(positive[idx] != (slip_factor > 0.0), 1, -1)
     potential = Vp(ct)
     depth = np.full(len(ct), np.nan)
@@ -335,8 +340,8 @@ def get_timelag_fromU0(
             )
             raise AtError(err_string)
 
-        phis = _synchronous_phase(ring, u0, np.sum(voltages))
-        timelag = ring.beta * clight / (2 * np.pi * frf) * (np.pi - phis)
+        rf_phase = _rf_phase(ring, u0, np.sum(voltages))
+        timelag = ring.beta * clight / (2 * np.pi * frf) * rf_phase
         ts = timelag - tml
         timelag *= np.ones(ring.refcount(cavpts))
     return timelag, ts

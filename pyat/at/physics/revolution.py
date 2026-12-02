@@ -111,7 +111,7 @@ def get_revolution_frequency(
         rnorad = ring.disable_6d(copy=True) if ring.is_6d else ring
         orbit = internal_lpass(rnorad, rnorad.find_orbit4(dp=dp)[0])
         dct = np.squeeze(orbit)[5]
-        cell_frev = ring.beta * clight / (lcell + dct / _betarel_ratio(ring.beta, dp))
+        cell_frev *= lcell / (lcell + dct / _betarel_ratio(ring.beta, dp))
     elif df is not None:
         cell_frev += df / ring.cell_harmnumber
     return cell_frev / ring.periodicity

@@ -19,7 +19,7 @@ static void rf_kick(double *r6, double norm_voltage, double frequency, double ti
     double energy_out = energy_in + energy_gain;
     double p_out = sqrt(energy_out*energy_out - invbetagamma2);
     double betarel_out = p_out/energy_out;
-    r6[4] += energy_gain*(energy_out + energy_in)/(p_out + p_in);
+    r6[4] += energy_gain*((energy_out + energy_in)/(p_out + p_in));
     r6[5] *= betarel_out/betarel_in;
 }
 

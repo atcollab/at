@@ -7,7 +7,7 @@ from math import pi, sqrt, cos
 import numpy as np
 from numpy import nan
 
-from .energy_loss import get_energy_loss, _synchronous_phase
+from .energy_loss import get_energy_loss, _rf_phase
 from .radiation import get_radiation_integrals, ohmi_envelope
 from ..constants import clight, _cgamma, _cq
 from ..lattice import Lattice, Orbit, AtError
@@ -153,7 +153,7 @@ def radiation_parameters(
         rp.voltage = voltage
         energy_gain = -ring.particle.charge * voltage
         if U0 <= abs(energy_gain):
-            rp.phi_s = _synchronous_phase(ring, U0, voltage, etac)
+            rp.phi_s = np.mod(pi - _rf_phase(ring, U0, voltage, etac), 2.0 * pi)
         else:
             rp.phi_s = nan
         nu_s = sqrt(abs(etac * ring.harmonic_number * energy_gain * cos(rp.phi_s)
@@ -220,7 +220,7 @@ def envelope_parameters(
     alpha = 1.0 / rp.Tau
     rp.J = 4.0 * alpha / np.sum(alpha)
     rp.tunes6, _ = np.modf(ring.periodicity * beamdata.tunes)
-    rp.phi_s = _synchronous_phase(ring, rp.U0, voltage)
+    rp.phi_s = np.mod(pi - _rf_phase(ring, rp.U0, voltage), 2.0 * pi)
     rp.voltage = voltage
     rp.f_s = rp.tunes6[2] * rev_freq
     rp.emittances = beamdata.mode_emittances
