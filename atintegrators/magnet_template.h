@@ -118,28 +118,28 @@ static void magnet(double *r, double le, double bending_angle,
 
     INTEGRATOR_STEPS(SL)
     double B1 = (max_order >= 1) ? B[1] : 0.0;
-    int block = PARTICLE_BLOCK;
+    int chunk = num_particles;
 
     #if defined(_OPENMP) && !defined(NO_OMP)
-    if (num_particles > OMP_PARTICLE_THRESHOLD) {
-        int chunk = (num_particles - 1) / omp_get_max_threads() + 1;
-        int nsub = (chunk - 1) / block + 1;
-        block = (chunk - 1) / nsub + 1;
-    }
+    /* One chunk of particles per thread */
+    if (num_particles > OMP_PARTICLE_THRESHOLD)
+        chunk = (num_particles - 1) / omp_get_max_threads() + 1;
     #endif
 
     #ifndef NO_OMP
     #pragma omp parallel for if (num_particles > OMP_PARTICLE_THRESHOLD) default(shared)
     #endif
-    for (int c0 = 0; c0 < num_particles; c0 += block) { /* Loop over blocks of particles */
-        double *rb = r + 6*c0;
-        int nb = (num_particles - c0 < block) ? num_particles - c0 : block;
-        int alive[PARTICLE_BLOCK];
+    for (int c0 = 0; c0 < num_particles; c0 += chunk) { /* Loop over chunks of particles */
+        int cend = (num_particles - c0 < chunk) ? num_particles : c0 + chunk;
+        int idx[PARTICLE_BLOCK];        /* Indices of the particles in the block */
+        double rt[6*PARTICLE_BLOCK];    /* Transposed block of coordinates */
+        int nb = 0;                     /* Number of particles in the block */
 
-        for (int c = 0; c < nb; c++) { /* Loop over particles */
-            double *r6 = rb + 6*c;
-            alive[c] = !atIsNaN(r6[0]);
-            if (alive[c]) {
+        for (int c = c0; c < cend; c++) { /* Loop over particles */
+            double *r6 = r + 6*c;
+            /* Lost particles are skipped: the block is filled with alive
+               particles only, so that no time is wasted integrating NaNs */
+            if (!atIsNaN(r6[0])) {
                 /* Check for change of reference momentum */
                 if (scaling != 1.0) ATChangePRef(r6, scaling);
 
@@ -153,59 +153,59 @@ static void magnet(double *r, double le, double bending_angle,
 
                 /* Entry face */
                 MAGNET_ENTRY
-            }
-        }
 
-        /* Transpose the block: rt[k*PARTICLE_BLOCK + c] = rb[6*c + k] */
-        double rt[6*PARTICLE_BLOCK];
-        for (int c = 0; c < nb; c++)
-            for (int k = 0; k < 6; k++)
-                rt[k*PARTICLE_BLOCK + c] = rb[6*c + k];
-
-        /* Integrator */
-        INTEGRATOR(rt, nb, alive, num_int_steps, SL, irho, A, B, max_order, rad_const, diff_const, bdiff);
-
-        /* Transpose back. Lost particles were integrated with NaN
-           coordinates: leave them unchanged */
-        for (int c = 0; c < nb; c++)
-            if (alive[c])
+                /* Transpose into the block: rt[k*PARTICLE_BLOCK + nb] = r6[k] */
                 for (int k = 0; k < 6; k++)
-                    rb[6*c + k] = rt[k*PARTICLE_BLOCK + c];
+                    rt[k*PARTICLE_BLOCK + nb] = r6[k];
+                idx[nb++] = c;
+            }
 
-        for (int c = 0; c < nb; c++) { /* Loop over particles */
-            double *r6 = rb + 6*c;
-            if (alive[c]) {
-                /* Compensate for absolute path length if necessary */
-                FIX_LENGTH(le+refdz);
+            /* Process the block when full, or at the end of the chunk */
+            if ((nb == PARTICLE_BLOCK) || ((c == cend-1) && (nb > 0))) {
 
-                /* Exit face*/
-                MAGNET_EXIT
+                /* Integrator */
+                INTEGRATOR(rt, nb, num_int_steps, SL, irho, A, B, max_order, rad_const, diff_const, bdiff);
 
-                /* Check physical apertures at the exit of the magnet */
-                if (RApertures) checkiflostRectangularAp(r6, RApertures);
-                if (EApertures) checkiflostEllipticalAp(r6, EApertures);
+                for (int ib = 0; ib < nb; ib++) { /* Loop over particles in the block */
+                    double *r6 = r + 6*idx[ib];
 
-                /* Misalignment at exit */
-                if (R2) ATmultmv(r6,R2);
-                if (T2) ATaddvv(r6,T2);
+                    /* Transpose back */
+                    for (int k = 0; k < 6; k++)
+                        r6[k] = rt[k*PARTICLE_BLOCK + ib];
 
-                /* Check for change of reference momentum */
-                if (scaling != 1.0) ATChangePRef(r6, 1.0/scaling);
+                    /* Compensate for absolute path length if necessary */
+                    FIX_LENGTH(le+refdz);
 
-                #ifdef DIFFUSION
-                /* The diffusion matrix goes through the exit transformations */
-                if (bdiff) {
-                    if (R2) ATsandwichmmt(R2, bdiff);
-                    if (scaling != 1.0) {   /* Jacobian of ATChangePRef(r6, 1/scaling) */
-                        const int pidx[3] = {px_, py_, delta_};
-                        for (int k = 0; k < 3; k++)
-                            for (int m = 0; m < 6; m++) {
-                                bdiff[pidx[k] + 6*m] *= scaling;
-                                bdiff[m + 6*pidx[k]] *= scaling;
-                            }
+                    /* Exit face*/
+                    MAGNET_EXIT
+
+                    /* Check physical apertures at the exit of the magnet */
+                    if (RApertures) checkiflostRectangularAp(r6, RApertures);
+                    if (EApertures) checkiflostEllipticalAp(r6, EApertures);
+
+                    /* Misalignment at exit */
+                    if (R2) ATmultmv(r6,R2);
+                    if (T2) ATaddvv(r6,T2);
+
+                    /* Check for change of reference momentum */
+                    if (scaling != 1.0) ATChangePRef(r6, 1.0/scaling);
+
+                    #ifdef DIFFUSION
+                    /* The diffusion matrix goes through the exit transformations */
+                    if (bdiff) {
+                        if (R2) ATsandwichmmt(R2, bdiff);
+                        if (scaling != 1.0) {   /* Jacobian of ATChangePRef(r6, 1/scaling) */
+                            const int pidx[3] = {px_, py_, delta_};
+                            for (int k = 0; k < 3; k++)
+                                for (int m = 0; m < 6; m++) {
+                                    bdiff[pidx[k] + 6*m] *= scaling;
+                                    bdiff[m + 6*pidx[k]] *= scaling;
+                                }
+                        }
                     }
+                    #endif
                 }
-                #endif
+                nb = 0;
             }
         }
     }

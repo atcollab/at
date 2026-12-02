@@ -65,7 +65,7 @@
     rt[4*PARTICLE_BLOCK + c] = r6[4]; \
     rt[5*PARTICLE_BLOCK + c] = r6[5];
 
-/* No test of lost particles: they are processed with NaN coordinates */
+/* The block contains only alive particles: no test needed */
 #define PARTICLE_LOOP(rt, nb, ...) \
     for (int c = 0; c < nb; c++) { \
         LOAD_PARTICLE(rt, c) \
@@ -127,19 +127,17 @@
 
 #endif /*INTEGRATOR_4*/
 
-/* Particle by particle: lost particles are skipped, so that they do not
-   contaminate the diffusion matrix nor consume random numbers */
-#define integrator_particle(rt, nb, alive, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff) \
+/* Particle by particle. The block contains only alive particles, so that
+   lost ones do not contaminate the diffusion matrix nor consume random numbers */
+#define integrator_particle(rt, nb, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff) \
     for (int c = 0; c < nb; c++) { \
-        if (alive[c]) { \
-            LOAD_PARTICLE(rt, c) \
-            for (int m = 0; m < num_int_steps; m++) { /* Loop over slices */ \
-                INTEGRATOR_PREFIX; \
-                integrator_slice(SINGLE_PARTICLE, rt, nb, irho, A, B, max_order, rad_const, diff_const, bdiff) \
-                INTEGRATOR_SUFFIX; \
-            } \
-            STORE_PARTICLE(rt, c) \
+        LOAD_PARTICLE(rt, c) \
+        for (int m = 0; m < num_int_steps; m++) { /* Loop over slices */ \
+            INTEGRATOR_PREFIX; \
+            integrator_slice(SINGLE_PARTICLE, rt, nb, irho, A, B, max_order, rad_const, diff_const, bdiff) \
+            INTEGRATOR_SUFFIX; \
         } \
+        STORE_PARTICLE(rt, c) \
     }
 
 /* Slice by slice on a block of particles: no diffusion matrix */
@@ -171,14 +169,14 @@
 
 #ifdef PARTICLE_INTEGRATOR
 
-#define integrator(rt, nb, alive, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff) \
-    integrator_particle(rt, nb, alive, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff)
+#define integrator(rt, nb, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff) \
+    integrator_particle(rt, nb, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff)
 
 #else
 
-#define integrator(rt, nb, alive, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff) \
+#define integrator(rt, nb, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff) \
     if ((nb == 1) || bdiff) { \
-        integrator_particle(rt, nb, alive, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff) \
+        integrator_particle(rt, nb, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff) \
     } \
     else { \
         integrator_block(rt, nb, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const) \
