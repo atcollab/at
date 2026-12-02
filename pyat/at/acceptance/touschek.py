@@ -3,7 +3,7 @@ Module to compute the touschek lifetime of the ring
 """
 
 import at
-import numpy
+import numpy as np
 from ..lattice import Lattice, AtError, AtWarning
 import warnings
 from enum import Enum
@@ -68,16 +68,16 @@ def get_bunch_length_espread(ring, zn=None, bunch_curr=None, espread=None):
         vrf = ring.get_rf_voltage()
         h = ring.harmonic_number
         etac = at.get_slip_factor(ring.radiation_off(copy=True))
-        cs = numpy.cos(ep.phi_s)
+        cs = np.cos(ep.phi_s)
         nus = ep.f_s / ring.revolution_frequency
         cst = (
             -0.5
-            * numpy.sqrt(numpy.pi)
+            * np.sqrt(np.pi)
             * bunch_curr
             * zn
             / (vrf * h * cs * (abs(etac) * espread / nus) ** 3)
         )
-        bl = bl0 * fsolve(haissinski, numpy.array([1.0]), args=cst)[0]
+        bl = bl0 * fsolve(haissinski, np.array([1.0]), args=cst)[0]
     return bl, espread
 
 
@@ -107,51 +107,50 @@ def _bessel_exp(t, B1, B2):
     """
     x = B2 * t
     if x < 500:
-        return numpy.exp(-B1 * t) * i0(x)
-    return numpy.exp((B2 - B1) * t) / numpy.sqrt(2 * numpy.pi * x)
+        return np.exp(-B1 * t) * i0(x)
+    return np.exp((B2 - B1) * t) / np.sqrt(2 * np.pi * x)
 
 
-def int_piwinski(k, um, B1, B2):
+def int_piwinski(k, tm, B1, B2):
     r"""Integrand of the Piwinski formula
 
-    With :math:`u_m = \beta^2\delta_m^2`, the lower bound is
-    :math:`k_m = \arctan\sqrt{u_m}`.
+    With :math:`u_m = \beta^2\delta_m^2` and :math:`t_m = u_m/(1-u_m)`, the
+    lower bound is :math:`k_m = \arctan\sqrt{t_m}`.
     """
-    t = numpy.tan(k) ** 2
-    tm = um
+    t = np.tan(k) ** 2
     fact = (
         (2 * t + 1) ** 2 * (t / tm / (1 + t) - 1) / t
         + t
-        - numpy.sqrt(t * tm * (1 + t))
-        - (2 + 1 / (2 * t)) * numpy.log(t / tm / (1 + t))
+        - np.sqrt(t * tm * (1 + t))
+        - (2 + 1 / (2 * t)) * np.log(t / tm / (1 + t))
     )
-    return fact * _bessel_exp(t, B1, B2) * numpy.sqrt(1 + t)
+    return fact * _bessel_exp(t, B1, B2) * np.sqrt(1 + t)
 
 
-def _int_c(k, um, B1, B2):
+def _int_c(k, tm, B1, B2):
     r"""Integrand of C(s), from Fu et al., Eq. (27)
 
-    With :math:`u_m = \beta^2\delta_m^2`, the lower bound is
-    :math:`k_m = \arctan\sqrt{t_m}` with :math:`t_m = u_m/(1-u_m)`. The
-    substitution :math:`t = \tan^2 k` has Jacobian
-    :math:`dt/dk = 2\sqrt{t}(1+t)`, the same finite-interval transformation
-    used after Eq. (42) in Piwinski's https://arxiv.org/abs/physics/9903034.
+    With :math:`u_m = \beta^2\delta_m^2` and :math:`t_m = u_m/(1-u_m)`, the
+    lower bound is :math:`k_m = \arctan\sqrt{t_m}`. The substitution
+    :math:`t = \tan^2 k` has Jacobian :math:`dt/dk = 2\sqrt{t}(1+t)`, the
+    same finite-interval transformation used after Eq. (42) in Piwinski's
+    https://arxiv.org/abs/physics/9903034.
     """
-    t = numpy.tan(k) ** 2
-    fact = numpy.sqrt((1 + t) ** 5 / t**3) * (
-        t / (um * (1 + t)) - 1 + 0.5 * numpy.log(um * (1 + t) / t)
+    t = np.tan(k) ** 2
+    fact = np.sqrt((1 + t) ** 5 / t**3) * (
+        t / (tm * (1 + t)) - 1 + 0.5 * np.log(tm * (1 + t) / t)
     )
-    return fact * _bessel_exp(t, B1, B2) * 2 * numpy.sqrt(t) * (1 + t)
+    return fact * _bessel_exp(t, B1, B2) * 2 * np.sqrt(t) * (1 + t)
 
 
-def _int_f(k, um, B1, B2):
+def _int_f(k, tm, B1, B2):
     r"""Integrand of F(s), from Fu et al., Eq. (28)
 
     The substitution, bounds and Jacobian are as in :func:`_int_c`.
     """
-    t = numpy.tan(k) ** 2
-    fact = 0.5 * numpy.sqrt((1 + t) ** 5 / t**3) * numpy.log(um * (1 + t) / t)
-    return fact * _bessel_exp(t, B1, B2) * 2 * numpy.sqrt(t) * (1 + t)
+    t = np.tan(k) ** 2
+    fact = 0.5 * np.sqrt((1 + t) ** 5 / t**3) * np.log(tm * (1 + t) / t)
+    return fact * _bessel_exp(t, B1, B2) * 2 * np.sqrt(t) * (1 + t)
 
 
 def _get_vals(
@@ -184,7 +183,7 @@ def _get_vals(
     beta2 = ring.beta * ring.beta
     gamma2 = ring.gamma * ring.gamma
 
-    emit = numpy.array([emitx, emity])
+    emit = np.array([emitx, emity])
     _, _, ld = ring.get_optics(refpts=rp)
     bxy = ld.beta
     bxy2 = bxy * bxy
@@ -192,29 +191,29 @@ def _get_vals(
     dxy = ld.dispersion[:, [0, 2]]
     dxy2 = dxy * dxy
     dpxy = ld.dispersion[:, [1, 3]]
-    sigb = numpy.sqrt(bxy * emit)
+    sigb = np.sqrt(bxy * emit)
     sigb2 = sigb * sigb
     sigp2 = sigp * sigp
     dt = dxy * axy + dpxy * bxy
     dt2 = dt * dt
-    sigh2 = 1 / (1 / sigp2 + numpy.sum((dxy2 + dt2) / sigb2, axis=1))
+    sigh2 = 1 / (1 / sigp2 + np.sum((dxy2 + dt2) / sigb2, axis=1))
 
     bs = bxy2 / sigb2 * (1 - (sigh2 * (dt2 / sigb2).T).T)
     bg2i = 1 / (2 * beta2 * gamma2)
-    B1 = bg2i * numpy.sum(bs, axis=1)
+    B1 = bg2i * np.sum(bs, axis=1)
     B2sq = (
         bg2i
         * bg2i
         * (
-            numpy.diff(bs, axis=1).T ** 2
+            np.diff(bs, axis=1).T ** 2
             + 4
             * sigh2
             * sigh2
-            * numpy.prod(bxy2 * dt2, axis=1)
-            / numpy.prod(sigb2 * sigb2, axis=1)
+            * np.prod(bxy2 * dt2, axis=1)
+            / np.prod(sigb2 * sigb2, axis=1)
         )
     )
-    B2 = numpy.sqrt(B2sq).ravel()
+    B2 = np.sqrt(B2sq).ravel()
 
     piwinski = method is TouschekMethod.PIWINSKI
     if piwinski:
@@ -224,29 +223,27 @@ def _get_vals(
     else:
         integrands = [_int_c]
 
-    vals = [numpy.zeros((2, len(rp))) for _ in integrands]
+    vals = [np.zeros((2, len(rp))) for _ in integrands]
     for i in range(2):
         dpp = ma[:, i]
         um = beta2 * dpp * dpp
-        if piwinski:
-            km = numpy.arctan(numpy.sqrt(um))
-        else:
-            km = numpy.arctan(numpy.sqrt(um / (1 - um)))
+        tm = um / (1 - um)
+        km = np.arctan(np.sqrt(tm))
 
         for ii in range(len(rp)):
-            args = (um[ii], B1[ii], B2[ii])
+            args = (tm[ii], B1[ii], B2[ii])
             for func, val in zip(integrands, vals):
                 val[i, ii], *_ = integrate.quad(
                     func,
                     km[ii],
-                    numpy.pi / 2,
+                    np.pi / 2,
                     args=args,
                     epsabs=epsabs,
                     epsrel=epsrel,
                 )
 
     if piwinski:
-        sig = numpy.sqrt(sigb2 + sigp2 * dxy2)
+        sig = np.sqrt(sigb2 + sigp2 * dxy2)
         sig2 = sig * sig
         prefactor = (
             _e_radius**2
@@ -254,30 +251,30 @@ def _get_vals(
             * nc
             / (
                 8
-                * numpy.pi
+                * np.pi
                 * gamma2
                 * sigs
-                * numpy.sqrt(
-                    numpy.prod(sig2, axis=1) - sigp2 * sigp2 * numpy.prod(dxy2, axis=1)
+                * np.sqrt(
+                    np.prod(sig2, axis=1) - sigp2 * sigp2 * np.prod(dxy2, axis=1)
                 )
             )
             * 2
-            * numpy.sqrt(numpy.pi * (B1 * B1 - B2 * B2))
+            * np.sqrt(np.pi * (B1 * B1 - B2 * B2))
         )
         return vals[0] * prefactor, None
 
     prefactor = (
         clight
         * _e_radius**2
-        * numpy.prod(bxy, axis=1)
-        * numpy.sqrt(sigh2)
+        * np.prod(bxy, axis=1)
+        * np.sqrt(sigh2)
         * nc
         / (
             8
-            * numpy.sqrt(numpy.pi)
+            * np.sqrt(np.pi)
             * beta2
             * gamma2**2
-            * numpy.prod(sigb2, axis=1)
+            * np.prod(sigb2, axis=1)
             * sigs
             * sigp
         )
@@ -303,7 +300,7 @@ def _init_ma_rp(
 
     if offset is not None:
         try:
-            offset = numpy.broadcast_to(offset, (len(refpts), 6))
+            offset = np.broadcast_to(offset, (len(refpts), 6))
         except ValueError:
             msg = "offset and refpts have incoherent " "shapes: {0}, {1}".format(
                 offset.shape, refpts.shape
@@ -320,7 +317,7 @@ def _init_ma_rp(
     else:
         mask = [True for _ in refpts]
 
-    if not numpy.all(mask):
+    if not np.all(mask):
         zerolength_warning = "zero-length elements removed " "from lifetime calculation"
         warnings.warn(AtWarning(zerolength_warning))
         assert len(refpts[mask]) > 2, \
@@ -340,14 +337,14 @@ def _init_ma_rp(
         momap = momap[mask]
 
     if interpolate:
-        refpts_all = numpy.array(
+        refpts_all = np.array(
             [i for i in range(refpts[0], refpts[-1] + 1) if ring[i].Length > 0]
         )
-        spos = numpy.squeeze(ring.get_s_pos(refpts))
-        spos_all = numpy.squeeze(ring.get_s_pos(refpts_all))
-        momp = numpy.interp(spos_all, spos, momap[:, 0])
-        momn = numpy.interp(spos_all, spos, momap[:, 1])
-        momap_all = numpy.vstack((momp, momn)).T
+        spos = np.squeeze(ring.get_s_pos(refpts))
+        spos_all = np.squeeze(ring.get_s_pos(refpts_all))
+        momp = np.interp(spos_all, spos, momap[:, 0])
+        momn = np.interp(spos_all, spos, momap[:, 1])
+        momap_all = np.vstack((momp, momn)).T
         ma, rp = momap_all, refpts_all
     else:
         ma, rp = momap, refpts
@@ -371,9 +368,9 @@ def get_lifetime(
 ):
     r"""Touschek lifetime calculation
 
-    Computes the touschek lifetime using the Piwinski formula
+    Computes the touschek lifetime using the Piwinski formula [1]_
     (``method=TouschekMethod.PIWINSKI``, default) or the formula of Fu et al.
-    (``method=TouschekMethod.FU``), which includes the beam polarization.
+    [2]_ (``method=TouschekMethod.FU``), which includes the beam polarization.
 
     args:
         ring:            ring use for tracking
@@ -417,7 +414,9 @@ def get_lifetime(
         refpts: refpts used for momentum aperture calculation
                 (len(refpts), ) array
         C, F, A_avg: only for ``method=TouschekMethod.FU`` with nonzero
-                ``polarization``, see the notes
+                ``polarization``, see the notes. ``C`` and ``F`` are rates
+                in s^-1 at each ``refpts`` (averaged over the two planes),
+                ``A_avg`` is dimensionless.
 
     Raises:
         TypeError: If ``polarization`` is not a real scalar or is a boolean
@@ -434,7 +433,7 @@ def get_lifetime(
          all particles are tracked up to ``nturns``. This allows to
          do most of the work in a single function call and allows for
          full parallelization.
-       * ``TouschekMethod.FU`` follows Fu et al. [1]_, assuming
+       * ``TouschekMethod.FU`` follows Fu et al. [2]_, assuming
          ultrarelativistic electrons in the laboratory frame and
          nonrelativistic collisions in the center-of-mass frame. The
          inverse lifetime is :math:`1/\tau(P) = \langle C\rangle +
@@ -445,14 +444,18 @@ def get_lifetime(
          another degree can be evaluated from
          :math:`\tau(P) = \tau(0)/(1 - A_\mathrm{avg} P^2)`.
 
-    .. [1] H. Fu, Z. Duan, and J. Wang, "New analytical formula on the
+    .. [1] A. Piwinski, "The Touschek Effect in Strong Focusing Storage
+       Rings", arXiv:physics/9903034 (1999).
+       https://doi.org/10.48550/arXiv.physics/9903034
+
+    .. [2] H. Fu, Z. Duan, and J. Wang, "New analytical formula on the
        Touschek lifetime of the polarized electron beam in electron storage
        rings", Phys. Rev. Accel. Beams 27, 124401 (2024).
        https://doi.org/10.1103/PhysRevAccelBeams.27.124401
     """
     if not isinstance(method, TouschekMethod):
         raise TypeError("method must be a TouschekMethod")
-    if isinstance(polarization, (bool, numpy.bool_)) or not isinstance(
+    if isinstance(polarization, (bool, np.bool_)) or not isinstance(
         polarization, Real
     ):
         raise TypeError("polarization must be a real scalar degree, not a boolean")
@@ -473,7 +476,7 @@ def get_lifetime(
         interpolate=interpolate,
         **kwargs,
     )
-    lengths = numpy.array([e.Length for e in ring[rp]])
+    lengths = np.array([e.Length for e in ring[rp]])
     compute_f = polarization > 0.0
     val_c, val_f = _get_vals(
         ring,
@@ -490,13 +493,13 @@ def get_lifetime(
         epsabs=epsabs,
         epsrel=epsrel,
     )
-    c = numpy.mean(val_c, axis=0)
-    c_avg = numpy.average(c, weights=lengths)
+    c = np.mean(val_c, axis=0)
+    c_avg = np.average(c, weights=lengths)
     if val_f is None:
         return 1 / c_avg, ma, rp
 
-    f = numpy.mean(val_f, axis=0)
-    f_avg = numpy.average(f, weights=lengths)
+    f = np.mean(val_f, axis=0)
+    f_avg = np.average(f, weights=lengths)
     tl = 1 / (c_avg + f_avg * polarization**2)
     a_avg = -f_avg / c_avg
     return tl, ma, rp, c, f, a_avg
@@ -584,7 +587,7 @@ def get_scattering_rate(
         epsrel=epsrel,
     )
     scattering_rate = (
-        numpy.mean(val_c, axis=0) * bunch_curr / ring.revolution_frequency / qe
+        np.mean(val_c, axis=0) * bunch_curr / ring.revolution_frequency / qe
     )
     return scattering_rate, ma, rp
 
