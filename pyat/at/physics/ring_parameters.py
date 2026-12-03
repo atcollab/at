@@ -139,7 +139,7 @@ def radiation_parameters(
     rp.U0 = U0
     emitx = _cq(ring.particle) * gamma2 * rp.i5 / Jx / rp.i2
     alphac = rp.i1 / circumference
-    etac = 1.0 - beta * beta - alphac
+    etac = (ring.particle.rest_energy / E0) ** 2 - alphac
     rp.sigma_e = sqrt(_cq(ring.particle) * gamma2 * rp.i3 / Je / rp.i2)
     try:
         voltage = ring.rf_voltage
