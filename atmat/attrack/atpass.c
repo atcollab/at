@@ -289,7 +289,6 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     int ihist, lhist;
     mxDouble *histbuf = NULL;
     struct parameters param;
-    double beta0;
 
     #ifdef _OPENMP
     int maxthreads;
@@ -324,7 +323,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         param.nturn = counter;
 
     if (nrhs >= 10) {
-        atParameters(RINGPROPERTIES, &param.energy, &param.rest_energy, &param.charge, &param.gamma0, &param.beta0);
+        atProperties(RINGPROPERTIES, &param.energy, &param.rest_energy, &param.charge);
     }
     double invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
 

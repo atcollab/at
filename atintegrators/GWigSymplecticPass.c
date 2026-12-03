@@ -188,7 +188,6 @@ void mexFunction(       int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs
         double charge = -1.0;
         double *r_in;
         double Gamma;
-        double beta0;
         const mxArray *ElemData = prhs[0];
         double *By, *Bx;
         double *R1, *R2, *T1, *T2;
@@ -214,10 +213,11 @@ void mexFunction(       int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs
         R2 = atGetOptionalDoubleArray(ElemData, "R2"); check_error();
         T1 = atGetOptionalDoubleArray(ElemData, "T1"); check_error();
         T2 = atGetOptionalDoubleArray(ElemData, "T2"); check_error();
-        if (nrhs > 2) atParameters(prhs[2], &Energy, &rest_energy, &charge, &Gamma, &beta0);
+        if (nrhs > 2) atProperties(prhs[2], &Energy, &rest_energy, &charge);
 
         /* ALLOCATE memory for the output array of the same size as the input  */
         plhs[0] = mxDuplicateArray(prhs[1]);
+        Gamma = atGamma(Energy, Energy, rest_energy);
         r_in = mxGetDoubles(plhs[0]);
 
         GWigSymplecticPass(r_in, Gamma, atMassRatio(rest_energy), charge, Ltot, Lw, Bmax, Nstep, Nmeth, NHharm,

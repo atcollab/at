@@ -58,7 +58,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     if (num_particles > 0) {
         double energy = atEnergy(Param->energy, Elem->Energy); check_error();
 
-        RFCavityPass(r_in, Elem->Length, -Param->charge*Elem->Voltage/energy, Elem->Frequency, Elem->HarmNumber, Elem->TimeLag,
+        RFCavityPass(r_in, Elem->Length, Param->charge*Elem->Voltage/energy, Elem->Frequency, Elem->HarmNumber, Elem->TimeLag,
                  Elem->PhaseLag, Param->nturn, Param->T0, atInvBetaGamma2(energy, Param->rest_energy), num_particles);
     }
     return Elem;
@@ -76,8 +76,6 @@ void mexFunction(	int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       double Energy = 0.0;
       double rest_energy = 0.0;
       double charge = -1.0;
-      double gamma0 = 0.0;
-      double beta0 = 1.0;
       double *r_in;
       const mxArray *ElemData = prhs[0];
       int num_particles = mxGetN(prhs[1]);
@@ -89,16 +87,14 @@ void mexFunction(	int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       double PhaseLag=atGetOptionalDouble(ElemData,"PhaseLag",0);
       double T0=1.0/Frequency;      /* Does not matter since nturns == 0 */
       double HarmNumber=round(Frequency*T0);
-      if (nrhs > 2) atParameters(prhs[2], &Energy, &rest_energy, &charge, &gamma0, &beta0);
-      /* gamma0 = 0 for ultra-relativistic tracking */
-      if (rest_energy == 0.0) gamma0 = 0.0;
+      if (nrhs > 2) atProperties(prhs[2], &Energy, &rest_energy, &charge);
 
       if (mxGetM(prhs[1]) != 6) mexErrMsgIdAndTxt("AT:WrongArg","Second argument must be a 6 x N matrix");
       /* ALLOCATE memory for the output array of the same size as the input  */
       plhs[0] = mxDuplicateArray(prhs[1]);
       r_in = mxGetDoubles(plhs[0]);
 
-      RFCavityPass(r_in, Length, fabs(charge)*Voltage/Energy, Frequency, HarmNumber, TimeLag, PhaseLag, 0, T0, gamma0, num_particles);
+      RFCavityPass(r_in, Length, charge*Voltage/Energy, Frequency, HarmNumber, TimeLag, PhaseLag, 0, T0, atInvBetaGamma2(Energy, rest_energy), num_particles);
 
     }
   else if (nrhs == 0)
