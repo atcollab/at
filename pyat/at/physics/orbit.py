@@ -1,10 +1,7 @@
 """
 Closed orbit related functions
 """
-import math
 import numpy
-import numpy as np
-
 from at.constants import clight
 from at.lattice import AtError, AtWarning, check_6d, DConstant, Orbit
 from at.lattice import Lattice, get_s_pos, Refpts, frequency_control
@@ -13,6 +10,12 @@ from .energy_loss import ELossMethod, get_timelag_fromU0
 import warnings
 
 __all__ = ['find_orbit4', 'find_sync_orbit', 'find_orbit6', 'find_orbit']
+
+
+def _betarel_ratio(betarel0, dp):
+    """:math:`\\beta/\\beta_0` for a momentum deviation *dp*."""
+    momentum = 1.0 + dp
+    return momentum / numpy.sqrt(1.0 - betarel0 * betarel0 + (betarel0 * momentum) ** 2)
 
 
 @check_6d(False)
@@ -74,8 +77,12 @@ def _orbit_dp(ring: Lattice, dp: float = None, guess: Orbit = None, **kwargs):
 
 
 @check_6d(False)
-def _orbit_dct(ring: Lattice, dct: float = None, guess: Orbit = None, **kwargs):
-    """Solver for fixed path lengthening"""
+def _orbit_dct(ring: Lattice, dct: float = None, guess: Orbit = None,
+               dt: float | None = None, **kwargs):
+    """Solver for fixed ct (*dct*) or time delay (*dt*) per turn"""
+    if dct is not None and dt is not None:
+        msg = "Only one of dct and dt may be specified"
+        raise AtError(msg)
     keep_lattice = kwargs.pop('keep_lattice', False)
     convergence = kwargs.pop('convergence', DConstant.OrbConvergence)
     max_iterations = kwargs.pop('max_iterations', DConstant.OrbMaxIter)
@@ -97,9 +104,13 @@ def _orbit_dct(ring: Lattice, dct: float = None, guess: Orbit = None, **kwargs):
     for i in range(4):
         id5[i, i] = 1.0
     idx = numpy.array([0, 1, 2, 3, 5])
+    betarel0 = ring.beta
     change = 1
     itercount = 0
     while (change > convergence) and itercount < max_iterations:
+        if dt is not None:
+            betarel = betarel0 * _betarel_ratio(betarel0, ref_in[4])
+            theta5[4] = betarel * clight * dt
         in_mat = ref_in.reshape((6, 1)) + delta_matrix
         _ = internal_lpass(ring, in_mat, refpts=[], keep_lattice=keep_lattice)
         # the reference particle after one turn
@@ -197,8 +208,8 @@ def find_orbit4(ring: Lattice, dp: float = None, refpts: Refpts = None, *,
     if orbit is None:
         if df is not None:
             frf = ring.cell_revolution_frequency * ring.cell_harmnumber
-            dct = -ring.cell_length * df / (frf+df)
-            orbit = _orbit_dct(ring, dct, keep_lattice=keep_lattice, **kwargs)
+            dt = -ring.cell_length * df / (frf+df) / (ring.beta * clight)
+            orbit = _orbit_dct(ring, dt=dt, keep_lattice=keep_lattice, **kwargs)
         elif dct is not None:
             orbit = _orbit_dct(ring, dct, keep_lattice=keep_lattice, **kwargs)
         else:
@@ -289,8 +300,8 @@ def find_sync_orbit(ring: Lattice, dct: float = None, refpts: Refpts = None, *,
     if orbit is None:
         if df is not None:
             frf = ring.cell_revolution_frequency * ring.cell_harmnumber
-            dct = -ring.cell_length * df / (frf+df)
-            orbit = _orbit_dct(ring, dct, keep_lattice=keep_lattice, **kwargs)
+            dt = -ring.cell_length * df / (frf+df) / (ring.beta * clight)
+            orbit = _orbit_dct(ring, dt=dt, keep_lattice=keep_lattice, **kwargs)
         elif dp is not None:
             orbit = _orbit_dp(ring, dp, keep_lattice=keep_lattice, **kwargs)
         else:
@@ -319,22 +330,11 @@ def _orbit6(ring: Lattice, cavpts=None, guess=None, keep_lattice=False,
     if len(rem) > 0:
         raise AtError(f'Unexpected keywords for orbit6: {", ".join(rem)}')
 
-    if ring.particle.rest_energy == 0.0:
-        # noinspection PyUnusedLocal
-        def beta(r):
-            return 1.0
-    else:
-        gamma0 = ring.gamma
-        bg0 = math.sqrt(gamma0 * gamma0 - 1.0)
-
-        def beta(r):
-            bg = bg0 * (1.0+r[4])
-            bet = bg/math.sqrt(1.0 + bg*bg)
-            return bet
-
+    betarel0 = ring.beta
     l0 = get_s_pos(ring, len(ring))[0]
     f_rf = ring.get_rf_frequency()
-    harm_number = round(f_rf*l0/ring.beta/clight)
+    harm_number = round(f_rf*l0/betarel0/clight)
+    dct = betarel0 * clight * harm_number / f_rf - l0
 
     if guess is None:
         ref_in = numpy.zeros((6,), order='F')
@@ -357,7 +357,7 @@ def _orbit6(ring: Lattice, cavpts=None, guess=None, keep_lattice=False,
     change = 1
     itercount = 0
     while (change > convergence) and itercount < max_iterations:
-        theta[5] = beta(ref_in) * (clight * harm_number / f_rf - l0 / ring.beta)
+        theta[5] = dct * _betarel_ratio(betarel0, ref_in[4])
         in_mat = ref_in.reshape((6, 1)) + delta_matrix
         _ = internal_lpass(ring, in_mat, refpts=[], keep_lattice=keep_lattice)
         # the reference particle after one turn

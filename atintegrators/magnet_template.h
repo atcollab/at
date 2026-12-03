@@ -80,10 +80,14 @@ static void magnet(double *r, double le, double bending_angle,
 #endif
 #if defined(RADIATION)
     double gamma0,
+    double mass_ratio,
+    double charge2,
     double *bdiff,
 #endif
 #if defined(QUANTUM)
     double gamma0,
+    double mass_ratio,
+    double charge2,
     pcg32_random_t *rng,
 #endif
     int num_particles
@@ -96,8 +100,8 @@ static void magnet(double *r, double le, double bending_angle,
     if (scaling != 1.0) gamma0 = sqrt(1.0 + scaling*scaling*(gamma0*gamma0 - 1.0));
     #endif
     #ifdef RADIATION
-    double rad_const = RAD_CONST*pow(gamma0, 3);
-    double diff_const = DIF_CONST*pow(gamma0, 5);
+    double rad_const = RAD_CONST*charge2*mass_ratio*pow(gamma0, 3);
+    double diff_const = DIF_CONST*charge2*mass_ratio*mass_ratio*pow(gamma0, 5);
     #else
     double *bdiff = NULL;
     #endif
@@ -230,15 +234,17 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->EApertures=EApertures;
         Elem->RApertures=RApertures;
     }
+    #if defined(RADIATION) || defined(QUANTUM)
+    double gamma0 = atGamma(Param->energy, Elem->Energy, Param->rest_energy); check_error();
+    double mass_ratio = atMassRatio(Param->rest_energy);
+    double charge2 = Param->charge*Param->charge;
+    #ifdef DIFFUSION
+    double *bdiff = Param->bdiff;
+    #elif defined RADIATION
+    double *bdiff = NULL;
+    #endif
+    #endif
     if ((num_particles > 0) && (r_in) && (Elem->Length != 0.0)) {
-        #if defined(RADIATION) || defined(QUANTUM)
-        double gamma0 = atGamma2(Param, Elem->Energy); check_error();
-        #ifdef DIFFUSION
-        double *bdiff = Param->bdiff;
-        #elif defined RADIATION
-        double *bdiff = NULL;
-        #endif
-        #endif
         magnet(r_in, Elem->Length, Elem->BendingAngle,
                 Elem->PolynomA, Elem->PolynomB,
                 Elem->MaxOrder, Elem->NumIntSteps, Elem->EntranceAngle, Elem->ExitAngle,
@@ -259,10 +265,14 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
 #endif /* E2_DIPOLE */
 #if defined(RADIATION)
                 gamma0,
+                mass_ratio,
+                charge2,
                 bdiff,
 #endif /* RADIATION */
 #if defined(QUANTUM)
                 gamma0,
+                mass_ratio,
+                charge2,
                 Param->thread_rng,
 #endif /* QUANTUM */
                 num_particles);
@@ -320,6 +330,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         double gamma0;
         double beta0;
         if (nrhs > 2) atParameters(prhs[2], &Energy, &rest_energy, &charge, &gamma0, &beta0);
+        double mass_ratio = atMassRatio(rest_energy);
         #endif
 
         magnet(r_in, Length, BendingAngle, PolynomA, PolynomB,
@@ -340,10 +351,14 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         #endif
         #if defined(RADIATION)
             gamma0,
+            mass_ratio,
+            charge2,
             NULL,
         #endif
         #if defined(QUANTUM)
             gamma0,
+            mass_ratio,
+            charge2,
             &pcg32_global,
         #endif
             num_particles);

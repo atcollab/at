@@ -54,7 +54,7 @@ static void GWigCheckKz(int NHharm, int NVharm, const double *By, const double *
     }
 }
 
-static void GWigInit2(struct gwig *Wig,double gamma, double Ltot, double Lw,
+static void GWigInit2(struct gwig *Wig,double gamma, double mass_ratio, double charge, double Ltot, double Lw,
             double Bmax, int Nstep, int Nmeth, int NHharm, int NVharm,
             int HSplitPole, int VSplitPole, double *By, double *Bx,
             double *T1, double *T2, double *R1, double *R2)
@@ -64,6 +64,8 @@ static void GWigInit2(struct gwig *Wig,double gamma, double Ltot, double Lw,
     double kw;
 
     Wig->Po = sqrt(gamma*gamma - 1.0);
+    Wig->rest_energy = __E0/mass_ratio;
+    Wig->charge_abs = fabs(charge);
     Wig->Pmethod = Nmeth;
     Wig->PN = Nstep;
     Wig->Nw = round(Ltot / Lw);
@@ -73,7 +75,7 @@ static void GWigInit2(struct gwig *Wig,double gamma, double Ltot, double Lw,
     Wig->Lw = Lw;
 
     /*------------------ radiation including -------------------*/
-    Wig->srCoef = 2.0/3.0*__RE*pow(gamma, 3);
+    Wig->srCoef = 2.0/3.0*__RE*Wig->charge_abs*Wig->charge_abs*mass_ratio*pow(gamma, 3);
     Wig->HSplitPole = HSplitPole;
     Wig->VSplitPole = VSplitPole;
     Wig->zStartH = 0.0;
@@ -84,7 +86,7 @@ static void GWigInit2(struct gwig *Wig,double gamma, double Ltot, double Lw,
 
     kw = TWOPI/(Wig->Lw);
     Wig->Zw = 0.0;
-    Wig->Aw= 1.0e-9*C0/__E0/TWOPI * Lw * Bmax;
+    Wig->Aw= 1.0e-9*C0*Wig->charge_abs/Wig->rest_energy/TWOPI * Lw * Bmax;
     tmppr = By;
     for (i = 0; i < NHharm; i++) {
         tmppr++;

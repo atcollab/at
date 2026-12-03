@@ -39,6 +39,8 @@ struct gwig{
   double zEndV;     /* based on the phase of the first harmonic to get matched dispersion. */
   double srCoef;
   double Po;        /* beta*gamma for reference particle */
+  double rest_energy;  /* Rest energy of the particle [GeV] */
+  double charge_abs;   /* Absolute charge of the particle */
   int HSplitPole;
   int VSplitPole;
 

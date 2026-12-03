@@ -687,8 +687,9 @@ class Cavity(XsElement):
         length = atparams.get("Length", 0.0)
         atparams["PassMethod"] = "IdentityPass" if length == 0.0 else "DriftPass"
         atparams["HarmNumber"] = self.get("harmonic", 0)
-        if (phaselag := self.get("phase")) is not None:
-            atparams["_phaselag"] = pi - phaselag
+        atparams["_phaselag"] = (
+            pi - self.get("phase", 0.0) - np.radians(self.get("lag", 0.0))
+        )
         return atparams
 
     @classmethod
@@ -720,8 +721,9 @@ class CrabCavity(XsElement):
         atparams["Voltages"] = [self.get("crab_voltage", 0.0), 0.0]
         atparams["PassMethod"] = "IdentityPass" if length == 0.0 else "DriftPass"
         atparams["HarmNumber"] = self.get("harmonic", 0)
-        if (phaselag := self.get("phase")) is not None:
-            atparams["_phaselag"] = phaselag
+        atparams["_phaselag"] = self.get("phase", 0.0) + np.radians(
+            self.get("lag", 0.0)
+        )
         return atparams
 
     @classmethod

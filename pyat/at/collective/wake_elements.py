@@ -47,8 +47,8 @@ class WakeElement(Collective, Element):
 """
         kwargs.setdefault('PassMethod', self.default_pass[True])
         zcuts = kwargs.pop('ZCuts', None)
-        self._wakefact = - ring.circumference/(clight *
-                                               ring.energy*ring.beta**3)
+        self._wakefact = - abs(ring.particle.charge)*ring.circumference/(
+            clight*ring.energy*ring.beta**3)
         self._nslice = kwargs.pop('Nslice', 101)
         self._nturns = kwargs.pop('Nturns', 1)
         self._turnhistory = None    # Defined here to avoid warning

@@ -15,7 +15,7 @@ from math import cos, cosh, pi, sin, sinh, sqrt, tan
 import numpy as np
 from scipy.linalg import det, inv, solve_sylvester
 
-from ..constants import Cgamma
+from ..constants import _cgamma
 from ..lattice import (
     All,
     Collective,
@@ -96,7 +96,9 @@ def _dmatr(ring: Lattice, orbit: Orbit | None = None, keep_lattice: bool = False
 
     def elem_diffusion(elem: Element, elemorb):
         if elem.PassMethod.endswith("RadPass"):
-            return diffusion_matrix(substitute(elem), elemorb, energy=energy)
+            return diffusion_matrix(
+                substitute(elem), elemorb, energy=energy, particle=ring.particle
+            )
         else:
             return _b0
 
@@ -440,7 +442,7 @@ def get_radiation_integrals(
         return np.array([0.0, di2, 0.0, 0.0, 0.0])
 
     Brho = ring.BRho
-    elosscoef = Cgamma / 2.0 / pi * ring.energy**4
+    elosscoef = _cgamma(ring.particle) / 2.0 / pi * ring.energy**4
     integrals = np.zeros((5,))
 
     if twiss is None:
