@@ -41,7 +41,7 @@ classdef atparticle
             %   CHARGE      Charge [elementary charge]
             
             if ~strcmp(name,'relativistic')
-                warning('AT:particle','AT tracking still assumes beta==1. Make sure your particle is ultra-relativistic');
+                warning('AT:particle','Matlab AT tracking uses the relativistic electron approximation: the rest energy and charge of the particle are ignored');
             end
             try
                 args = atparticle.known2.(name);

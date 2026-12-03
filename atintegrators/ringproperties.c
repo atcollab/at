@@ -1,17 +1,20 @@
 
-static double atGetOptionalDoubleProp(const mxArray *obj, const char *fieldname, double default_value)
-{
-    mxArray *field=mxGetProperty(obj, 0, fieldname);
-    return (field) ? mxGetScalar(field) : default_value;
-}
+// static double atGetOptionalDoubleProp(const mxArray *obj, const char *fieldname, double default_value)
+// {
+//     mxArray *field=mxGetProperty(obj, 0, fieldname);
+//     return (field) ? mxGetScalar(field) : default_value;
+// }
 
 static void atParticle(const mxArray *opts, double *rest_energy, double *charge)
 {
     const mxArray *part = mxGetField(opts, 0, "Particle");
     if (part) {
         if (mxIsClass(part, "atparticle")) {  /* OK */
-            *rest_energy = atGetOptionalDoubleProp(part, "rest_energy", 0.0);
-            *charge = atGetOptionalDoubleProp(part, "charge", -1.0);
+            /* Matlab tracking uses the relativistic electron approximation */
+            *rest_energy = 0.0;
+            *charge = -1.0;
+            // *rest_energy = atGetOptionalDoubleProp(part, "rest_energy", 0.0);
+            // *charge = atGetOptionalDoubleProp(part, "charge", -1.0);
         }
         else {                              /* particle is not a Particle object */
             mexErrMsgIdAndTxt("Atpass:WrongParameter","Particle must be an 'atparticle' object");

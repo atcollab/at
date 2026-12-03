@@ -20,3 +20,15 @@ _hbar_c = _cst['reduced Planck constant times c in MeV fm'][0]
 Cgamma = 4.0 * pi * _e_radius / 3.0 / pow(e_mass, 3)                 # m/eV^3
 #: :math:`C_q` [m]
 Cq = 55 / 32 / _sqrt(3) * _hbar_c / e_mass * 1.0e-9                  # m
+
+
+def _cgamma(particle) -> float:
+    """:math:`C_\\gamma` [m/eV³] of *particle*."""
+    mass = particle.rest_energy or e_mass
+    return Cgamma * particle.charge**2 * (e_mass / mass) ** 4
+
+
+def _cq(particle) -> float:
+    """:math:`C_q` [m] of *particle*."""
+    mass = particle.rest_energy or e_mass
+    return Cq * e_mass / mass
