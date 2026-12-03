@@ -165,7 +165,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         double HarmNumber=atGetOptionalLong(ElemData,"HarmNumber", 0); check_error();
 		double TimeLag = atGetOptionalDouble(ElemData,"TimeLag",0.0); check_error();
 		double PhaseLag = atGetOptionalDouble(ElemData,"PhaseLag",0.0); check_error();
-        if (nrhs > 2) atParameters(prhs[2], &Energy, &rest_energy, &charge, &gamma0, &beta0);
+        if (nrhs > 2) atProperties(prhs[2], &Energy, &rest_energy, &charge);
 
         if (mxGetM(prhs[1]) != 6) mexErrMsgIdAndTxt("AT:WrongArg","Second argument must be a 6 x N matrix");
         /* ALLOCATE memory for the output array of the same size as the input  */

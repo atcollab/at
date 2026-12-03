@@ -43,7 +43,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     if (energy == 0.0) energy = Elem->Energy;
 
     if (num_particles > 0) {
-        trackRFCavity(r_in,Elem->Length,-Param->charge*Elem->Voltage/energy,Elem->Frequency,0.0,
+        trackRFCavity(r_in,Elem->Length,Param->charge*Elem->Voltage/energy,Elem->Frequency,0.0,
             Elem->TimeLag,Elem->PhaseLag,0,0.0,atInvBetaGamma2(energy,Param->rest_energy),num_particles);
     }
     return Elem;
@@ -69,14 +69,14 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         double Energy=atGetOptionalDouble(ElemData,"Energy",0.0);
         double TimeLag=atGetOptionalDouble(ElemData,"TimeLag",0);
         double PhaseLag=atGetOptionalDouble(ElemData,"PhaseLag",0);
-        if (nrhs > 2) atParameters(prhs[2], &Energy, &rest_energy, &charge, &gamma0, &beta0);
+        if (nrhs > 2) atProperties(prhs[2], &Energy, &rest_energy, &charge);
 
         if (mxGetM(prhs[1]) != 6) mexErrMsgIdAndTxt("AT:WrongArg","Second argument must be a 6 x N matrix");
         /* ALLOCATE memory for the output array of the same size as the input  */
         plhs[0] = mxDuplicateArray(prhs[1]);
         r_in = mxGetDoubles(plhs[0]);
 
-        trackRFCavity(r_in,Length,-charge*Voltage/Energy,Frequency,0.0,TimeLag,PhaseLag,0,0.0,atInvBetaGamma2(Energy,rest_energy),num_particles);
+        trackRFCavity(r_in,Length,charge*Voltage/Energy,Frequency,0.0,TimeLag,PhaseLag,0,0.0,atInvBetaGamma2(Energy,rest_energy),num_particles);
     }
     else if (nrhs == 0) {   /* return list of required fields */
         plhs[0] = mxCreateCellMatrix(4,1);

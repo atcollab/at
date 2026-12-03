@@ -39,25 +39,3 @@ static void atProperties(const mxArray *opts, double *energy, double *rest_energ
         }
     }
 }
-
-static void atParameters(
-    const mxArray *opts,
-    double *energy,
-    double *rest_energy,
-    double *charge,
-    double *gamma0,
-    double *beta0
-)
-{
-    atProperties(opts, energy, rest_energy, charge);
-    if (*rest_energy == 0.0) {
-        *gamma0 = 1.0E-9 * *energy / __E0;
-        *beta0 = 1.0;
-    }
-    else {
-        double g0 = *energy / *rest_energy;
-        double b0g0 = sqrt(g0*g0 - 1.0);
-        *gamma0 = g0;
-        *beta0 = b0g0/g0;
-    }
-}

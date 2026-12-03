@@ -327,10 +327,10 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         double Energy=atGetOptionalDouble(ElemData,"Energy",0.0); check_error();
         double rest_energy = 0.0;
         double charge = -1.0;
-        double gamma0;
-        double beta0;
-        if (nrhs > 2) atParameters(prhs[2], &Energy, &rest_energy, &charge, &gamma0, &beta0);
+        if (nrhs > 2) atProperties(prhs[2], &Energy, &rest_energy, &charge);
+        double gamma0 = atGamma(Energy, Energy, rest_energy);
         double mass_ratio = atMassRatio(rest_energy);
+        double charge2 = charge*charge;
         #endif
 
         magnet(r_in, Length, BendingAngle, PolynomA, PolynomB,
