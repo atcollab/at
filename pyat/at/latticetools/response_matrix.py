@@ -965,7 +965,7 @@ class OrbitResponseMatrix(ResponseMatrix):
             tun = GlobalOpticsObservable("tune", plane=pl)
             obs = ObservableList([bpm, sts, dsp, tun])
             result = obs.evaluate(ring=ring)
-            alpha = -ring.disable_6d(copy=True).slip_factor
+            etac = ring.disable_6d(copy=True).slip_factor
             freq = ring.get_rf_frequency(cavpts=cavrefs)
             nr = np.outer(
                 np.sqrt(result[0]) / bpmweight, np.sqrt(result[1]) * steerdelta
@@ -973,7 +973,7 @@ class OrbitResponseMatrix(ResponseMatrix):
             vv = np.mean(np.linalg.norm(nr, axis=0))
             vo = np.mean(np.linalg.norm(nr, axis=1))
             korb = 0.25 * math.sqrt(2.0) / math.sin(math.pi * result[3])
-            cd = vv * korb * alpha * freq / np.linalg.norm(result[2] / bpmweight)
+            cd = vv * korb * abs(etac) * freq / np.linalg.norm(result[2] / bpmweight)
             sw = np.linalg.norm(deltas) / vo / korb
             return cd, sw
 
@@ -1175,10 +1175,10 @@ class OrbitResponseMatrix(ResponseMatrix):
         coefj = np.sqrt(dataj.beta[:, pl]) / (2.0 * np.sin(pi_tune))
         resp = coefj[:, np.newaxis] * jcwj
         if ring.is_6d:
-            alpha_c = -ring.disable_6d(copy=True).slip_factor
-            resp += np.outer(dispj, dispw) / (alpha_c * ring.circumference)
+            etac = ring.disable_6d(copy=True).slip_factor
+            resp -= np.outer(dispj, dispw) / (etac * ring.circumference)
             if len(self.variables) > self.nbsteers:
-                rfrsp = -dispj / (alpha_c * ring.rf_frequency)
+                rfrsp = dispj / (etac * ring.rf_frequency)
                 resp = np.concatenate((resp, rfrsp[:, np.newaxis]), axis=1)
         if len(self.observables) > 1:
             sumst = np.ones(resp.shape[1], np.float64)

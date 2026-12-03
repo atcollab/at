@@ -24,6 +24,8 @@ struct elem {
     int nx_map;
     int ny_map;
     int Nslice;
+    double kick2_scale;
+    double kick1_scale;
     /* Optional fields */
     double *xkick1;
     double *ykick1;
@@ -50,6 +52,7 @@ static double get_kick(double *r6, double *ktable)
 
 void IdKickMapModelPass(double *r, double le, double *xkick1, double *ykick1,
         double *xkick, double *ykick, double *x_map, double *y_map,int nx_map,int ny_map, int Nslice,
+        double kick2_scale, double kick1_scale,
         double *T1, double *T2, double *R1, double *R2, int num_particles)
 {
     double deltaxp, deltayp, limitsptr[4];
@@ -81,10 +84,10 @@ void IdKickMapModelPass(double *r, double le, double *xkick1, double *ykick1,
                 DRIFT(r6, L1, 0.0, NULL);
                 if (!atIsNaN(r6[0])&&!atIsNaN(r6[2])) {
                     /*The kick from IDs varies quadratically, not linearly, with energy.   */
-                    deltaxp = get_kick(r6, xkick)/(1.0+r6[4]);
-                    deltayp = get_kick(r6, ykick)/(1.0+r6[4]);
-                    if (xkick1)  deltaxp += get_kick(r6, xkick1);
-                    if (ykick1)  deltayp += get_kick(r6, ykick1);
+                    deltaxp = kick2_scale*get_kick(r6, xkick)/(1.0+r6[4]);
+                    deltayp = kick2_scale*get_kick(r6, ykick)/(1.0+r6[4]);
+                    if (xkick1)  deltaxp += kick1_scale*get_kick(r6, xkick1);
+                    if (ykick1)  deltayp += kick1_scale*get_kick(r6, ykick1);
                     r6[1] = r6[1] + deltaxp / Nslice;
                     r6[3] = r6[3] + deltayp / Nslice;
                 }
@@ -106,6 +109,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         double Length, *xkick, *ykick, *x_map, *y_map;
         double *xkick1, *ykick1;
         double *R1, *R2, *T1, *T2;
+        double norm_energy, energy, brho_ratio;
         Length=atGetDouble(ElemData,"Length"); check_error();
         xkick=atGetDoubleArraySz(ElemData,"xkick", &ny_map, &nx_map); check_error();
         /* the third input of atGetDoubleArraySz is a pointer for the 
@@ -123,7 +127,13 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         R2=atGetOptionalDoubleArray(ElemData,"R2"); check_error();
         T1=atGetOptionalDoubleArray(ElemData,"T1"); check_error();
         T2=atGetOptionalDoubleArray(ElemData,"T2"); check_error();
+        norm_energy=1.0e9*atGetOptionalDouble(ElemData,"Normalization_energy",0.0); check_error();
+        energy=atEnergy(Param->energy, 0.0); check_error();
+        brho_ratio = (norm_energy == 0.0) ? 1.0 :
+            fabs(Param->charge)*norm_energy/sqrt((energy - Param->rest_energy)*(energy + Param->rest_energy));
         Elem = (struct elem*)atMalloc(sizeof(struct elem));
+        Elem->kick2_scale=brho_ratio*brho_ratio;
+        Elem->kick1_scale=-Param->charge*brho_ratio;
         Elem->Length=Length;
         Elem->xkick=xkick;
         Elem->ykick=ykick;
@@ -141,7 +151,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     }
     IdKickMapModelPass(r_in, Elem->Length, Elem->xkick1, Elem->ykick1,
             Elem->xkick, Elem->ykick, Elem->x_map, Elem->y_map, Elem->nx_map, Elem->ny_map,Elem->Nslice,
-            Elem->T1, Elem->T2, Elem->R1, Elem->R2, num_particles);
+            Elem->kick2_scale, Elem->kick1_scale, Elem->T1, Elem->T2, Elem->R1, Elem->R2, num_particles);
     return Elem;
 }
 
@@ -180,7 +190,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         plhs[0] = mxDuplicateArray(prhs[1]);
         r_in = mxGetDoubles(plhs[0]);
         IdKickMapModelPass(r_in, Length, xkick1, ykick1, xkick, ykick, x_map, y_map,
-                nx_map, ny_map, Nslice, T1, T2, R1, R2, num_particles);
+                nx_map, ny_map, Nslice, 1.0, 1.0, T1, T2, R1, R2, num_particles);
     }
     else if (nrhs == 0) {
         /* return list of required fields */

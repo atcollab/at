@@ -10,7 +10,7 @@ from warnings import warn
 
 import numpy as np
 
-from ...constants import clight, e_mass
+from ...constants import clight
 from ..exceptions import AtWarning
 from .element_object import Element
 
@@ -389,8 +389,7 @@ class InsertionDeviceKickMap(Element):
         vkickmap1 = sorted_table(vkickmap1_a, rows2sorted_index, "row")
 
         # Field to kick factors
-        e_mass_gev = e_mass * 1e-9
-        brho = 1e9 * np.sqrt(norm_energy**2 - e_mass_gev**2) / clight
+        brho = 1e9 * norm_energy / clight
         # kick2 vars
         factor2 = 1.0 / (brho**2)
         xkick = factor2 * hkickmap2
