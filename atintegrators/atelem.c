@@ -469,7 +469,7 @@ static double atGamma(double ringenergy, double elemenergy, double rest_energy)
         return energy / rest_energy;
 }
 
-double atMassRatio(double rest_energy)
+static double atMassRatio(double rest_energy)
 /* electron mass / particle mass, 1 for ultra-relativistic particles */
 {
     if (rest_energy == 0.0)

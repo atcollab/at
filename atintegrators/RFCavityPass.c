@@ -22,21 +22,21 @@ struct elem
 };
 
 void RFCavityPass(double *r_in, double le, double nv, double freq, double h, double lag, double philag,
-                  int nturn, double T0, double gamma0, int num_particles)
+                  int nturn, double T0, double invbetagamma2, int num_particles)
 /* le - physical length
    nv - peak voltage (V) normalized to the design enegy (eV)
+   invbetagamma2 - 1/(beta0*gamma0)^2 of the reference particle
    r is a 6-by-N matrix of initial conditions reshaped into
    1-d array of 6*N elements
 */
 {
-    trackRFCavity(r_in, le, nv, freq, h, lag, philag, nturn, T0, gamma0, num_particles);
+    trackRFCavity(r_in, le, nv, freq, h, lag, philag, nturn, T0, invbetagamma2, num_particles);
 }
 
 #if defined(MATLAB_MEX_FILE) || defined(PYAT)
 ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
 			      double *r_in, int num_particles, struct parameters *Param)
 {
-    double T0=Param->T0;
     if (!Elem) {
         double Length=atGetDouble(ElemData,"Length"); check_error();
         double Voltage=atGetDouble(ElemData,"Voltage"); check_error();
@@ -57,12 +57,9 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     }
     if (num_particles > 0) {
         double energy = atEnergy(Param->energy, Elem->Energy); check_error();
-        /* gamma0 == 0 <=> relativistic tracking */
-        double gamma0 = (Param->rest_energy == 0.0) ? 0.0 : atGamma2(Param, Elem->Energy); check_error();
 
-        RFCavityPass(r_in, Elem->Length, fabs(Param->charge)*Elem->Voltage/energy,
-                     Elem->Frequency, Elem->HarmNumber, Elem->TimeLag,
-                     Elem->PhaseLag, Param->nturn, Param->T0, gamma0, num_particles);
+        RFCavityPass(r_in, Elem->Length, -Param->charge*Elem->Voltage/energy, Elem->Frequency, Elem->HarmNumber, Elem->TimeLag,
+                 Elem->PhaseLag, Param->nturn, Param->T0, atInvBetaGamma2(energy, Param->rest_energy), num_particles);
     }
     return Elem;
 }
