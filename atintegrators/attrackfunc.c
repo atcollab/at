@@ -15,7 +15,7 @@ static void rf_kick(double *r6, double norm_voltage, double frequency, double ti
     double energy_in = sqrt(p_in*p_in + invbetagamma2);
     double betarel_in = p_in/energy_in;
     double arrival_time = (r6[5]/betarel_in - time_lag/betarel0)/C0;
-    double energy_gain = -norm_voltage/betarel0*sin(TWOPI*frequency*(arrival_time + turn_delay) - phase_lag);
+    double energy_gain = norm_voltage/betarel0*sin(TWOPI*frequency*(arrival_time + turn_delay) - phase_lag);
     double energy_out = energy_in + energy_gain;
     double p_out = sqrt(energy_out*energy_out - invbetagamma2);
     double betarel_out = p_out/energy_out;
@@ -26,7 +26,7 @@ static void rf_kick(double *r6, double norm_voltage, double frequency, double ti
 void trackRFCavity(double *r_in, double le, double nv, double freq, double h, double lag, double philag,
                   int nturn, double T0, double invbetagamma2, int num_particles)
 /* le - physical length
-   nv - peak voltage (V) normalized to the design enegy (eV)
+   nv - charge times peak voltage (V) normalized to the design enegy (eV)
    invbetagamma2 - 1/(betarel0*gamma0)^2 of the reference particle, 0 for ultra-relativistic tracking
    r is a 6-by-N matrix of initial conditions reshaped into
    1-d array of 6*N elements
