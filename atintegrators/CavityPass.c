@@ -5,7 +5,7 @@
  * A.Terebilo
  */
 #include "atconstants.h"
-#include "atelem.c"
+#include "attrackfunc.c"
 
 struct elem
 {
@@ -17,47 +17,6 @@ struct elem
     double TimeLag;
     double PhaseLag;
 };
-
-void CavityPass(double *r_in, double le, double nv, double freq, double lag, double philag, int num_particles)
-/* le - physical length
- * nv - peak voltage (V) normalized to the design enegy (eV)
- * r is a 6-by-N matrix of initial conditions reshaped into
- * 1-d array of 6*N elements
- */
-{	int c, c6;
-    double halflength , p_norm, NormL;
-    if(le == 0)
-    {	for(c = 0;c<num_particles;c++)
-        {	c6 = c*6;
-            if(!atIsNaN(r_in[c6]))
-                r_in[c6+4] += -nv*sin(TWOPI*freq*(r_in[c6+5]-lag)/C0-philag);
-        }
-    }
-    else
-    {	halflength = le/2;
-        for(c = 0;c<num_particles;c++)
-        {	c6 = c*6;
-            if(!atIsNaN(r_in[c6]))
-            {   p_norm = 1/(1+r_in[c6+4]);
-                NormL  = halflength*p_norm;
-                /* Prropagate through a drift equal to half cavity length */
-                r_in[c6+0]+= NormL*r_in[c6+1];
-                r_in[c6+2]+= NormL*r_in[c6+3];
-                r_in[c6+5]+= NormL*p_norm*(r_in[c6+1]*r_in[c6+1]+r_in[c6+3]*r_in[c6+3])/2;
-                /* Longitudinal momentum kick */
-                r_in[c6+4] += -nv*sin(TWOPI*freq*(r_in[c6+5]-lag)/C0-philag);
-                p_norm = 1/(1+r_in[c6+4]);
-                NormL  = halflength*p_norm;
-                /* Prropagate through a drift equal to half cavity length */
-                r_in[c6+0]+= NormL*r_in[c6+1];
-                r_in[c6+2]+= NormL*r_in[c6+3];
-                r_in[c6+5]+= NormL*p_norm*(r_in[c6+1]*r_in[c6+1]+r_in[c6+3]*r_in[c6+3])/2;
-            }
-        }
-    }
-}
-
-
 
 #if defined(MATLAB_MEX_FILE) || defined(PYAT)
 ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
@@ -84,8 +43,8 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     if (energy == 0.0) energy = Elem->Energy;
 
     if (num_particles > 0) {
-        CavityPass(r_in,Elem->Length,fabs(Param->charge)*Elem->Voltage/energy,Elem->Frequency,
-                   Elem->TimeLag,Elem->PhaseLag,num_particles);
+        trackRFCavity(r_in,Elem->Length,-Param->charge*Elem->Voltage/energy,Elem->Frequency,0.0,
+            Elem->TimeLag,Elem->PhaseLag,0,0.0,atInvBetaGamma2(energy,Param->rest_energy),num_particles);
     }
     return Elem;
 }
@@ -101,8 +60,6 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     if (nrhs >= 2) {
         double rest_energy = 0.0;
         double charge = -1.0;
-        double gamma0;
-        double beta0;
         double *r_in;
         const mxArray *ElemData = prhs[0];
         int num_particles = mxGetN(prhs[1]);
@@ -119,7 +76,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         plhs[0] = mxDuplicateArray(prhs[1]);
         r_in = mxGetDoubles(plhs[0]);
 
-        CavityPass(r_in,Length,Voltage/Energy,Frequency,TimeLag,PhaseLag,num_particles);
+        trackRFCavity(r_in,Length,-charge*Voltage/Energy,Frequency,0.0,TimeLag,PhaseLag,0,0.0,atInvBetaGamma2(Energy,rest_energy),num_particles);
     }
     else if (nrhs == 0) {   /* return list of required fields */
         plhs[0] = mxCreateCellMatrix(4,1);

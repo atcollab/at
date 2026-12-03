@@ -471,14 +471,12 @@ static PyObject *elem_pass(PyObject *self, PyObject *args, PyObject *kwargs)
 
     lattice_parameters(&param, module_data, NULL, particle);
     energy_parameters(&param, module_data, energy);
+    double invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
     GET_ATTRIBUTE(&length, PyFloat_AsDouble, element, "Length");
-    /* gamma0 == 0 <=> relativistic tracking */
-    double gamma0 = (param.rest_energy == 0.0) ? 0.0 : param.gamma0;
-    double betagamma0 = sqrt(gamma0*gamma0 - 1.0);
 
     track_function integrator = track_ptr->FunctionHandle;
     PyObject *pyintegrator = track_ptr->PyFunctionHandle;
-    atVelocityShift(drin, num_particles, 0.5*length, gamma0, betagamma0);
+    atVelocityShift(drin, num_particles, 0.5*length, invbetagamma2);
     if (pyintegrator) {
         PyObject *res = PyObject_CallFunctionObjArgs(pyintegrator, rin, element, NULL);
         if (!res) return NULL;
@@ -488,7 +486,7 @@ static PyObject *elem_pass(PyObject *self, PyObject *args, PyObject *kwargs)
         if (!elem_data) return NULL;
         free(elem_data);
     }
-    atVelocityShift(drin, num_particles, 0.5*length, gamma0, betagamma0);
+    atVelocityShift(drin, num_particles, 0.5*length, invbetagamma2);
     Py_INCREF(rin);
     return (PyObject *) rin;
 }
@@ -533,14 +531,12 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
     if (num_particles != 1) {
         return PyErr_Format(PyExc_ValueError, "Number of particles should be 1");
     }
-    const double *drin = (const double *)PyArray_DATA(rin);
+    double *drin = (double *)PyArray_DATA(rin);
 
     lattice_parameters(&param, module_data, NULL, particle);
     energy_parameters(&param, module_data, energy);
+    double invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
     GET_ATTRIBUTE(&length, PyFloat_AsDouble, element, "Length");
-    /* gamma0 == 0 <=> relativistic tracking */
-    double gamma0 = (param.rest_energy == 0.0) ? 0.0 : param.gamma0;
-    double betagamma0 = sqrt(gamma0*gamma0 - 1.0);
 
     for (int i = 0; i < 6; i++) orb[i] = drin[i];
 
@@ -550,7 +546,7 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
 
     track_function integrator = track_ptr->FunctionHandle;
     PyObject *pyintegrator = track_ptr->PyFunctionHandle;
-    atVelocityShift(orb, num_particles, 0.5*length, gamma0, betagamma0);
+    atVelocityShift(drin, num_particles, 0.5*length, invbetagamma2);
     if (pyintegrator) {
         PyObject *res = PyObject_CallFunctionObjArgs(pyintegrator, rin, element, NULL);
         if (!res) return error_return(0, 1, pbdiff);
@@ -560,8 +556,8 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
         if (!elem_data) return error_return(0, 1, pbdiff);
         free(elem_data);
     }
-    atVelocityShift(orb, num_particles, 0.5*length, gamma0, betagamma0);
-    return pbdiff;
+    atVelocityShift(drin, num_particles, 0.5*length, invbetagamma2);
+     return pbdiff;
 }
 
 static int catpass_exec(PyObject *self)

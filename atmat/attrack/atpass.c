@@ -289,7 +289,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     int ihist, lhist;
     mxDouble *histbuf = NULL;
     struct parameters param;
-    double beta0, gamma0, betagamma0;
+    double beta0;
 
     #ifdef _OPENMP
     int maxthreads;
@@ -326,6 +326,8 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     if (nrhs >= 10) {
         atParameters(RINGPROPERTIES, &param.energy, &param.rest_energy, &param.charge, &param.gamma0, &param.beta0);
     }
+    double invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
+
 
     if (nlhs >= 2) {
         lhist = (nrhs >= 8) ? (int)mxGetScalar(LHIST) : 1;
@@ -412,18 +414,8 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         pass_mode = USE_LOCAL_COPY;
     }
 
-    if (param.rest_energy == 0.0) {
-        gamma0 = 0.0;
-        betagamma0 = 0.0;
-        beta0 = 1.0;
-    }
-    else {
-        gamma0 = param.gamma0;
-        betagamma0 = sqrt(gamma0*gamma0 - 1.0);
-        beta0 = betagamma0/gamma0;
-    }
     param.RingLength = lattice_length;
-    param.T0 = param.RingLength/beta0/C0;
+    param.T0 = param.RingLength*sqrt(1.0 + invbetagamma2)/C0;
 
     if (nrhs >= 5) {    /* subtract 1 for C numbering: 0 to num_elements-1 */
         int nref;
@@ -526,7 +518,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
                 drin=passhook(mxPassArg1, *element, mxPre);
             }
             /* non-relativistic time of flight, entrance half */
-            atVelocityShift(drin, num_particles, 0.5*(*elem_length), gamma0, betagamma0);
+            atVelocityShift(drin, num_particles, 0.5*(*elem_length), invbetagamma2);
             if (*integrator) {                      /* pointer to a TrackFunction */
 				*elemdata = (*integrator)(*element,*elemdata,drin,num_particles,&param);
 			}
@@ -537,7 +529,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
                 drin=passmfile(mxPassArg1+1, *element);
             }
             /* non-relativistic time of flight, exit half */
-            atVelocityShift(drin, num_particles, 0.5*(*elem_length), gamma0, betagamma0);
+            atVelocityShift(drin, num_particles, 0.5*(*elem_length), invbetagamma2);
             if (mxPost) {                           /* Post-tracking optional function */
                 drin=passhook(mxPassArg1, *element, mxPost);
             }

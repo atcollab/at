@@ -1,6 +1,7 @@
 
 #include "atelem.c"
 #include "atrandom.c"
+#include "atvelocity.h"
 
 struct elem 
 {
@@ -95,7 +96,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
             Elem->dispxp=dispxp;
             Elem->dispy=dispy;
             Elem->dispyp=dispyp;
-            Elem->EnergyLossFactor=U0/Param->energy;
+            Elem->EnergyLossFactor=U0/Param->energy*(1.0+atInvBetaGamma2(Param->energy,Param->rest_energy));
             Elem->damp_mat_diag=damp_mat_diag;
         }
         SimpleRadiationRadPass(r_in, Elem->damp_mat_diag, Elem->dispx, Elem->dispxp, Elem->dispy, Elem->dispyp, Elem->EnergyLossFactor, num_particles);
