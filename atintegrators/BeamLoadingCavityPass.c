@@ -196,10 +196,10 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
     /*  Generator and beam phasors are combined in a charge-independent frame
         (the beam-induced voltage scales as q^2), so only |q| enters the kicks.
         The sign of q is carried by the phase: _phis is shifted by pi for q > 0
-        (beam_loading.py), and |q|*sin(phi+pi) = -q*sin(phi) gives the same
+        (beam_loading.py), and -|q|*sin(phi+pi) = q*sin(phi) gives the same
         kick as RFCavityPass.
     */
-    trackRFCavity(r_in, le, fabs(charge)*vgen/energy, rffreq, harmn, tlag, -gen_phase - tot_lag_phase, nturn, circumference/(betarel*C0), invbetagamma2, num_particles);
+    trackRFCavity(r_in, le, -fabs(charge)*vgen/energy, rffreq, harmn, tlag, -gen_phase - tot_lag_phase, nturn, circumference/(betarel*C0), invbetagamma2, num_particles);
 
     #ifndef _MSC_VER
     /*Only allocate memory if current is > 0*/

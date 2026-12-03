@@ -64,7 +64,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     }
     energy = atEnergy(energy, Elem->Energy); check_error();
 
-    RFCavityPass(r_in, Elem->Length, -Param->charge*Elem->Voltage/energy, Elem->Frequency, Elem->HarmNumber, Elem->TimeLag,
+    RFCavityPass(r_in, Elem->Length, Param->charge*Elem->Voltage/energy, Elem->Frequency, Elem->HarmNumber, Elem->TimeLag,
                  Elem->PhaseLag, nturn, T0, atInvBetaGamma2(energy, Param->rest_energy), num_particles);
     return Elem;
 }
@@ -99,7 +99,7 @@ void mexFunction(	int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       plhs[0] = mxDuplicateArray(prhs[1]);
       r_in = mxGetDoubles(plhs[0]);
 
-      RFCavityPass(r_in, Length, -charge*Voltage/Energy, Frequency, HarmNumber, TimeLag, PhaseLag, 0, T0, atInvBetaGamma2(Energy, rest_energy), num_particles);
+      RFCavityPass(r_in, Length, charge*Voltage/Energy, Frequency, HarmNumber, TimeLag, PhaseLag, 0, T0, atInvBetaGamma2(Energy, rest_energy), num_particles);
 
     }
   else if (nrhs == 0)

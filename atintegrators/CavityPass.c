@@ -42,7 +42,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     }
     if (energy == 0.0) energy = Elem->Energy;
 
-    trackRFCavity(r_in,Elem->Length,-Param->charge*Elem->Voltage/energy,Elem->Frequency,0.0,
+    trackRFCavity(r_in,Elem->Length,Param->charge*Elem->Voltage/energy,Elem->Frequency,0.0,
             Elem->TimeLag,Elem->PhaseLag,0,0.0,atInvBetaGamma2(energy,Param->rest_energy),num_particles);
     return Elem;
 }
@@ -74,7 +74,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         plhs[0] = mxDuplicateArray(prhs[1]);
         r_in = mxGetDoubles(plhs[0]);
 
-        trackRFCavity(r_in,Length,-charge*Voltage/Energy,Frequency,0.0,TimeLag,PhaseLag,0,0.0,atInvBetaGamma2(Energy,rest_energy),num_particles);
+        trackRFCavity(r_in,Length,charge*Voltage/Energy,Frequency,0.0,TimeLag,PhaseLag,0,0.0,atInvBetaGamma2(Energy,rest_energy),num_particles);
     }
     else if (nrhs == 0) {   /* return list of required fields */
         plhs[0] = mxCreateCellMatrix(4,1);

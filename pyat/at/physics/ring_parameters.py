@@ -151,8 +151,8 @@ def radiation_parameters(
         rp.sigma_l = nan
     else:
         rp.voltage = voltage
-        energy_gain = -ring.particle.charge * voltage
-        if U0 <= abs(energy_gain):
+        energy_gain = abs(ring.particle.charge * voltage)
+        if U0 <= energy_gain:
             rp.phi_s = np.mod(pi - _rf_phase(ring, U0, voltage, etac), 2.0 * pi)
         else:
             rp.phi_s = nan
