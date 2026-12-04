@@ -17,6 +17,7 @@ struct parameters
   double energy;
   double rest_energy;
   double charge;
+  double invbetagamma2;
   double beam_current;
   int nbunch;
   double *bunch_spos;

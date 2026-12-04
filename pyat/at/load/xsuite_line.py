@@ -160,7 +160,7 @@ import numpy as np
 
 from ..lattice import AtWarning, constants as cst
 from ..lattice import Lattice, Particle, elements as elt
-from .xsuite_elements import XsElement
+from .xsuite_elements import XsElement, Cavity, CrabCavity
 
 
 # Default particle: electrons at 1 GeV
@@ -421,6 +421,8 @@ class XsLine:
                 elif cav.HarmNumber == 0:
                     cav.HarmNumber = round(cav.Frequency / rev)
                 phase = getattr(cav, "_phaselag", 0.0)
+                if particle.charge > 0.0:
+                    phase += pi
                 with contextlib.suppress(AttributeError):
                     delattr(cav, "_phaselag")
                 tl = phase / 2.0 / pi * beta0 * cst.clight / cav.Frequency
@@ -586,6 +588,10 @@ class XsLine:
             name=ring.name,
         )
         notavailable.summarise()
+        if reference_particle["q0"] > 0.0:
+            for xsel in ln.elements.values():
+                if isinstance(xsel, (Cavity, CrabCavity)):
+                    xsel["phase"] += pi
         return ln
 
 

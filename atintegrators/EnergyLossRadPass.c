@@ -1,5 +1,6 @@
 #include "atelem.c"
 #include "atlalib.c"
+#include "atvelocity.h"
 
 struct elem {
     double dpp;
@@ -40,13 +41,8 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     if (!Elem) {
         double EnergyLoss=atGetDouble(ElemData,"EnergyLoss"); check_error();
         double Energy=atGetOptionalDouble(ElemData,"Energy",Param->energy); check_error();
-        double dpp = EnergyLoss/Energy;
+        double dpp = EnergyLoss/Energy*(1.0 + atInvBetaGamma2(Param->energy, Param->rest_energy));
 
-        if (Param->rest_energy != 0.0) {
-            double gamma = Param->energy/Param->rest_energy;
-            double beta2 = 1.0 - 1.0/gamma/gamma;
-            dpp /= beta2;
-        }
         Elem = (struct elem*)atMalloc(sizeof(struct elem));
         Elem->dpp = dpp;
     }

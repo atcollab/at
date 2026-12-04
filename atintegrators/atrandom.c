@@ -1,3 +1,5 @@
+#ifndef ATRANDOM_C
+#define ATRANDOM_C
 /*
  * PCG Random Number Generation for C.
  *
@@ -21,7 +23,7 @@
  *     http://www.pcg-random.org
  */
 #include <math.h>
-#include <stdint.h>
+#include "atrandom.h"
 
 /* initial RNG definitions */
 #define AT_RNG_STATE 0x853c49e6748fea9bULL
@@ -29,15 +31,6 @@
 
 #define COMMON_PCG32_INITIALIZER   { AT_RNG_STATE, AT_RNG_INC, 0.0, false }
 #define THREAD_PCG32_INITIALIZER   { AT_RNG_STATE, 1ULL, 0.0, false }
-
-struct pcg_state_setseq_64 {    // Internals are *Private*.
-    uint64_t state;             // RNG state.  All values are possible.
-    uint64_t inc;               // Controls which RNG sequence (stream) is
-                                // selected. Must *always* be odd.
-    double spare;               // spare value for normal distribution
-    bool hasSpare;
-};
-typedef struct pcg_state_setseq_64 pcg32_random_t;
 
 // If you *must* statically initialize it, here's one.
 
@@ -53,10 +46,11 @@ static uint32_t pcg32_random_r(pcg32_random_t* rng)
 {
     if (!rng) rng = &pcg32_global;
     uint64_t oldstate;
-    #pragma omp atomic read
-    oldstate = rng->state;
-    #pragma omp atomic write
-    rng->state = oldstate * 6364136223846793005ULL + rng->inc;
+    #pragma omp atomic capture
+    {
+        oldstate = rng->state;
+        rng->state = rng->state * 6364136223846793005ULL + rng->inc;
+    }
     uint32_t xorshifted = ((oldstate >> 18u) ^ oldstate) >> 27u;
     uint32_t rot = oldstate >> 59u;
     return (xorshifted >> rot) | (xorshifted << ((-rot) & 31));
@@ -101,24 +95,28 @@ static double atrandn_r(pcg32_random_t* rng, double mean, double stdDev)
 /* gaussian distribution */
 {
     /* Marsaglia polar method: https://en.wikipedia.org/wiki/Marsaglia_polar_method */
+    double result;
 
-	double u, v, s;
+    #pragma omp critical(atrandn_r_state)
+    {
+        if (rng->hasSpare) {
+            rng->hasSpare = false;
+            result = mean + stdDev * rng->spare;
+        } else {
+            double u, v, s;
+            do {
+                u = 2.0 * atrandd_r(rng) - 1.0;
+                v = 2.0 * atrandd_r(rng) - 1.0;
+                s = u * u + v * v;
+            } while (s >= 1.0 || s == 0.0);
 
-	if (rng->hasSpare) {
-		rng->hasSpare = false;
-		return mean + stdDev * rng->spare;
-	}
-
-	rng->hasSpare = true;
-	do {
-		u = 2.0 * atrandd_r(rng) - 1.0;
-		v = 2.0 * atrandd_r(rng) - 1.0;
-		s = u * u + v * v;
-	}
-	while ((s >= 1.0) || (s == 0.0));
-	s = sqrt(-2.0 * log(s) / s);
-	rng->spare = v * s;
-	return mean + stdDev * u * s;
+            s = sqrt(-2.0 * log(s) / s);
+            rng->spare = v * s;
+            rng->hasSpare = true;
+            result = mean + stdDev * u * s;
+        }
+    }
+    return result;
 }
 
 static int atrandp_r(pcg32_random_t* rng, double lamb)
@@ -160,3 +158,4 @@ static inline int atrandp(double lamb)
 {
     return atrandp_r(&pcg32_global, lamb);
 }
+#endif /* ATRANDOM_C */

@@ -9,7 +9,7 @@ from collections.abc import Sequence
 import numpy as np
 from scipy.optimize import brentq, minimize_scalar
 
-from at.constants import clight, Cgamma
+from at.constants import clight, _cgamma
 from at.lattice import Lattice, Dipole, Wiggler, RFCavity, Refpts, EnergyLoss
 from at.lattice import Collective, SimpleQuantDiff, QuantumDiffusion
 from at.lattice import SimpleRadiation, VariableThinMultipole
@@ -72,7 +72,7 @@ def get_energy_loss(
             return simplerad.U0 / coef
 
         i2 = 0.0
-        coef = Cgamma / 2.0 / np.pi * ring.energy**4
+        coef = _cgamma(ring.particle) / 2.0 / np.pi * ring.energy**4
         for el in ring:
             if isinstance(el, Dipole):
                 i2 += dipole_i2(el)
@@ -125,7 +125,7 @@ def get_energy_loss(
                     if e.PassMethod.endswith("RadPass"):
                         ot = e.track(np.zeros(6), energy=energy, particle=particle)
                         delta += ot[4]
-            return -delta * energy
+            return -delta * ring.beta**2 * energy
 
     if isinstance(method, str):
         method = ELossMethod[method.upper()]
@@ -139,18 +139,45 @@ def get_energy_loss(
         raise AtError(err_string)
 
 
+def _rf_phase(
+    ring: Lattice,
+    u0: float | None = None,
+    voltage: float | None = None,
+    slip_factor: float | None = None,
+) -> float:
+    """RF phase π - phi_s of the synchronous particle, with energy gain -q·voltage.
+
+    Arguments default to the values of *ring*.
+    """
+    if u0 is None:
+        u0 = get_energy_loss(ring)
+    if voltage is None:
+        voltage = ring.rf_voltage
+    if slip_factor is None:
+        slip_factor = ring.disable_6d(copy=True).slip_factor
+    energy_gain = -ring.particle.charge * voltage
+    rf_phase = np.arcsin(u0 / abs(energy_gain))
+    if slip_factor > 0.0:
+        rf_phase = np.pi - rf_phase
+    if energy_gain < 0.0:
+        rf_phase -= np.pi
+    return rf_phase
+
+
 def _synchronous_points(
     freq: np.ndarray,
     Vc: np.ndarray,
     tl0: np.ndarray,
     u0: float,
     *,
+    slip_factor: float,
+    beta: float = 1.0,
     npoints: int = 128,
     ts_tol: float = 1.0e-9,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
-    """Find all the zeros of the energy balance over one main RF period.
-    """
-    k = 2.0 * np.pi * freq / clight
+    """Find all the zeros of the energy balance over one main RF period."""
+    k = 2.0 * np.pi * freq / (beta * clight)
+    potential_sign = -1.0 if slip_factor > 0.0 else 1.0
 
     def dE(ct):
         return np.sum(-Vc * np.sin(k * np.subtract.outer(ct, tl0)), axis=-1)
@@ -160,13 +187,15 @@ def _synchronous_points(
 
     def Vp(ct):
         integ = np.sum(Vc / k * np.cos(k * np.subtract.outer(ct, tl0)), axis=-1)
-        return u0 * ct - integ
+        return potential_sign * (u0 * ct - integ)
 
     imain = np.argmin(freq)
-    period = clight / freq[imain]
+    period = beta * clight / freq[imain]
     ct0 = tl0[imain] - 0.5 * period
     nsteps = int(np.ceil(npoints * np.amax(freq) / freq[imain]))
+    step = period / (nsteps - 1)
     ctg = ct0 + np.linspace(0.0, period, nsteps)
+    ctg = np.concatenate(([ctg[0] - step], ctg, [ctg[-1] + step]))
     gg = g(ctg)
 
     def extremum(j):
@@ -194,7 +223,10 @@ def _synchronous_points(
     idx = np.flatnonzero(positive[:-1] != positive[1:])
 
     ct = np.array([brentq(g, ctg[j], ctg[j + 1], xtol=ts_tol * period) for j in idx])
-    kind = np.where(positive[idx], 1, -1)
+    in_period = (ct >= ct0 - 0.5 * step) & (ct < ct0 + period - 0.5 * step)
+    ct = ct[in_period]
+    idx = idx[in_period]
+    kind = np.where(positive[idx] != (slip_factor > 0.0), 1, -1)
     potential = Vp(ct)
     depth = np.full(len(ct), np.nan)
 
@@ -257,7 +289,8 @@ def get_timelag_fromU0(
     if np.any(freq <= 0.0):
         err_string = "All cavities must have a positive frequency"
         raise AtError(err_string)
-    Vc = np.array([cav.Voltage for cav in ring.select(cavpts)])
+    voltages = np.array([cav.Voltage for cav in ring.select(cavpts)])
+    Vc = -ring.particle.charge * voltages
     tl0 = np.array([cav.TimeLag for cav in ring.select(cavpts)])
     try:
         frf = singlev(freq)
@@ -270,7 +303,15 @@ def get_timelag_fromU0(
                 "only one period of the lowest frequency is searched for Phis"
             )
             warn(AtWarning(msg), stacklevel=2)
-        ct, kind, depth, dE_max = _synchronous_points(freq, Vc, tl0, u0, ts_tol=ts_tol)
+        ct, kind, depth, dE_max = _synchronous_points(
+            freq,
+            Vc,
+            tl0,
+            u0,
+            beta=ring.beta,
+            slip_factor=ring.disable_6d(copy=True).slip_factor,
+            ts_tol=ts_tol,
+        )
         if dE_max <= u0:
             err_string = (
                 f"The Max. energy gain ({dE_max * ring.periodicity:.3e} eV) is lower "
@@ -290,8 +331,8 @@ def get_timelag_fromU0(
         timelag = ts + tl0
     else:
         vrf = np.sum(Vc)
-        if u0 > vrf:
-            v1 = ring.periodicity * vrf
+        if u0 > abs(vrf):
+            v1 = ring.periodicity * abs(vrf)
             v2 = ring.periodicity * u0
             err_string = (
                 f"The RF voltage ({v1:.3e} eV) is lower than "
@@ -299,7 +340,8 @@ def get_timelag_fromU0(
             )
             raise AtError(err_string)
 
-        timelag = clight / (2 * np.pi * frf) * np.arcsin(u0 / vrf)
+        rf_phase = _rf_phase(ring, u0, np.sum(voltages))
+        timelag = ring.beta * clight / (2 * np.pi * frf) * rf_phase
         ts = timelag - tml
         timelag *= np.ones(ring.refcount(cavpts))
     return timelag, ts

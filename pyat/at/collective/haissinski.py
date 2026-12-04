@@ -55,7 +55,7 @@ class Haissinski(object):
 
         radpars = radiation_parameters(ring)
         self.f_s = radpars.f_s
-        self.nu_s = self.f_s / (clight/self.circumference)
+        self.nu_s = self.f_s / ring.revolution_frequency
         self.sigma_e = radpars.sigma_e * self.energy
         self.sigma_l = radpars.sigma_l
 
@@ -64,6 +64,7 @@ class Haissinski(object):
         self.eta = -ring.radiation_off(copy=True).slip_factor
         self.ga = ring.gamma
         self.betrel = ring.beta
+        self.charge_abs = abs(ring.particle.charge)
 
         self.numIters = numIters
         self.eps = eps
@@ -146,8 +147,8 @@ class Haissinski(object):
         '''
         Equation 11
         '''
-        self.N = current*self.circumference/(clight*self.betrel*qe)
-        self.Ic = numpy.sign(self.eta)*qe*self.N/(2*numpy.pi *
+        self.N = current*self.circumference/(clight*self.betrel*qe*self.charge_abs)
+        self.Ic = numpy.sign(self.eta)*self.charge_abs**2*qe*self.N/(2*numpy.pi *
                                                   self.nu_s*self.sigma_e)
         #  removed one qe for eV to joule
         print('Normalised current: ', self.Ic*1e12, ' pC/V')

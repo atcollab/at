@@ -129,7 +129,7 @@ static void GWigRadiationKicks(struct gwig *pWig, double *X, double *Bxy, double
 	  return;
 
   /* Beam rigidity in T*m */
-  H = 1.0e9 * pWig->Po * __E0 / C0;
+  H = 1.0e9 * pWig->Po * pWig->rest_energy / (pWig->charge_abs * C0);
 
   /* 1/rho^2 */
   irho2 = B2/(H*H);
