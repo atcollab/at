@@ -80,6 +80,28 @@ The number of threads is by default automatically selected by
 `OpenMP <https://www.openmp.org>`_. It can be forced to any value with the
 ``omp_num_threads`` keyword argument of :py:func:`.lattice_pass`
 
+Vector instructions
+-------------------
+The magnet integrators process particles in blocks, using the vector (SIMD)
+instructions of the processor. The binary distribution only uses the
+instructions available on all processors of its architecture. Building for the
+processor of the machine, or for a given instruction set, enables wider vector
+instructions (for instance AVX2 or AVX-512 on x86-64). Results are identical.
+
+The target architecture is given either by setting a ``MARCH`` environment
+variable or by specifying the ``march`` configuration option. From the PyPI
+repository::
+
+    pip install --no-binary accelerator-toolbox --config-settings march=native accelerator-toolbox
+
+From a local clone::
+
+    pip install --config-settings march=x86-64-v3 .   # AVX2, or
+    MARCH=native pip install .
+
+The resulting binaries do not run on processors lacking these instructions:
+do not use this option for building distributions.
+
 `MPI <https://www.mpi-forum.org/docs/>`_
 ----------------------------------------
 PyAT can be installed with `MPI <https://www.mpi-forum.org/docs/>`_
