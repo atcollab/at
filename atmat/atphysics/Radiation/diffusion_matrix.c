@@ -8,6 +8,7 @@
 #include "attypes.h"
 #include "atrandom.c"
 #include "atconstants.h"
+#include "atvelocity.h"
 
 /* Get ready for R2018a C matrix API */
 #ifndef mxGetDoubles
@@ -173,25 +174,14 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     param.energy = getdouble(prhs[ENERGY], ENERGY);
     param.rest_energy = 0.0;
     param.charge = -1.0;
-    param.gamma0 = 0.0;
-    param.beta0 = 1.0;
     param.nbunch = 3;
     param.num_turns = 0;
     param.bdiff = bdiff;
     param.nturn = 0;
     getparticle(prhs[PARTICLE], &param.rest_energy, &param.charge, PARTICLE);
+    param.invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
     param.RingLength = getdouble(prhs[CELL_LENGTH], CELL_LENGTH);
-    if (param.rest_energy == 0.0) {
-        param.T0 = param.RingLength/C0;
-        param.gamma0 = 1.0e-9 * param.energy / __E0;
-    }
-    else {
-        double gamma0 = param.energy/param.rest_energy;
-        double betagamma0 = sqrt(gamma0*gamma0 - 1.0);
-        double beta0 = betagamma0/gamma0;
-        param.gamma0 = gamma0;
-        param.T0 = param.RingLength/beta0/C0;
-    }
+    param.T0 = param.RingLength * sqrt(1.0 + param.invbetagamma2) / C0;
     param.s_coord = getdouble(prhs[S_POS], S_POS);
 
     for (int i = 0; i < 36; i++)
