@@ -199,13 +199,12 @@ static void default_parameters(struct parameters *param, at_state *module_data)
     param->nturn = 0;
     param->num_turns = 0;
     param->RingLength = 0.0;
-    param->T0 =0.0;
+    param->T0 = 0.0;
     param->s_coord = 0.0;
     param->energy = 1.0e9;
     param->rest_energy = 0.0;
     param->charge = -1.0;
-    param->gamma0 = param->energy / module_data->electron_mass;
-    param->beta0 = 1.0;
+    param->invbetagamma2 = 0.0;
     param->beam_current = 0.0;
     param->nbunch = 1;
     param->bunch_spos = (double[1]){0.0};
@@ -247,24 +246,11 @@ static void lattice_parameters(
 
 static void energy_parameters(struct parameters *param, at_state *module_data, double arg_energy)
 {
-    double beta0, gamma0;
-    if (arg_energy > 0.0) {
-        param->energy = arg_energy;
-    }
+    if (arg_energy > 0.0) param->energy = arg_energy;
 
-    if (param->rest_energy == 0.0) {
-//      gamma0 = param->energy / module_data->electron_mass;
-        gamma0 = 1.0E-9 * param->energy / __E0;
-        beta0 = 1.0;
-    }
-    else {
-        gamma0 = param->energy / param->rest_energy;
-        double betagamma0 = sqrt(gamma0*gamma0 - 1.0);
-        beta0 = betagamma0/gamma0;
-    }
-    param->gamma0 = gamma0;
-    param->beta0 = beta0;
-    param->T0 = param->RingLength/(beta0*module_data->clight);
+    double invbetagamma2 = atInvBetaGamma2(param->energy, param->rest_energy);
+    param->invbetagamma2 = invbetagamma2;
+    param->T0 = param->RingLength * sqrt(1.0 + param->invbetagamma2) / C0;
 }
 
 /* Fill the param structure with filling pattern */
@@ -471,12 +457,11 @@ static PyObject *elem_pass(PyObject *self, PyObject *args, PyObject *kwargs)
 
     lattice_parameters(&param, module_data, NULL, particle);
     energy_parameters(&param, module_data, energy);
-    double invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
     GET_ATTRIBUTE(&length, PyFloat_AsDouble, element, "Length");
 
     track_function integrator = track_ptr->FunctionHandle;
     PyObject *pyintegrator = track_ptr->PyFunctionHandle;
-    atVelocityShift(drin, num_particles, 0.5*length, invbetagamma2);
+    atVelocityShift(drin, num_particles, 0.5*length, param.invbetagamma2);
     if (pyintegrator) {
         PyObject *res = PyObject_CallFunctionObjArgs(pyintegrator, rin, element, NULL);
         if (!res) return NULL;
@@ -486,7 +471,7 @@ static PyObject *elem_pass(PyObject *self, PyObject *args, PyObject *kwargs)
         if (!elem_data) return NULL;
         free(elem_data);
     }
-    atVelocityShift(drin, num_particles, 0.5*length, invbetagamma2);
+    atVelocityShift(drin, num_particles, 0.5*length, param.invbetagamma2);
     Py_INCREF(rin);
     return (PyObject *) rin;
 }
@@ -535,7 +520,6 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
 
     lattice_parameters(&param, module_data, NULL, particle);
     energy_parameters(&param, module_data, energy);
-    double invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
     GET_ATTRIBUTE(&length, PyFloat_AsDouble, element, "Length");
 
     for (int i = 0; i < 6; i++) orb[i] = drin[i];
@@ -546,7 +530,7 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
 
     track_function integrator = track_ptr->FunctionHandle;
     PyObject *pyintegrator = track_ptr->PyFunctionHandle;
-    atVelocityShift(drin, num_particles, 0.5*length, invbetagamma2);
+    atVelocityShift(drin, num_particles, 0.5*length, param.invbetagamma2);
     if (pyintegrator) {
         PyObject *res = PyObject_CallFunctionObjArgs(pyintegrator, rin, element, NULL);
         if (!res) return error_return(0, 1, pbdiff);
@@ -556,7 +540,7 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
         if (!elem_data) return error_return(0, 1, pbdiff);
         free(elem_data);
     }
-    atVelocityShift(drin, num_particles, 0.5*length, invbetagamma2);
+    atVelocityShift(drin, num_particles, 0.5*length, param.invbetagamma2);
      return pbdiff;
 }
 
