@@ -57,9 +57,11 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     }
     if (num_particles > 0) {
         double energy = atEnergy(Param->energy, Elem->Energy); check_error();
+        double invbetagamma2 = atInvBetaGamma2(energy, Param->rest_energy);
+        double normv = Param->charge*Elem->Voltage/energy;
 
-        RFCavityPass(r_in, Elem->Length, Param->charge*Elem->Voltage/energy, Elem->Frequency, Elem->HarmNumber, Elem->TimeLag,
-                 Elem->PhaseLag, Param->nturn, Param->T0, atInvBetaGamma2(energy, Param->rest_energy), num_particles);
+        RFCavityPass(r_in, Elem->Length, normv, Elem->Frequency, Elem->HarmNumber, Elem->TimeLag,
+                 Elem->PhaseLag, Param->nturn, Param->T0, invbetagamma2, num_particles);
     }
     return Elem;
 }
@@ -88,13 +90,15 @@ void mexFunction(	int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       double T0=1.0/Frequency;      /* Does not matter since nturns == 0 */
       double HarmNumber=round(Frequency*T0);
       if (nrhs > 2) atProperties(prhs[2], &Energy, &rest_energy, &charge);
+      double invbetagamma2 = atInvBetaGamma2(Energy, rest_energy);
+      double normv = charge*Voltage/Energy;
 
       if (mxGetM(prhs[1]) != 6) mexErrMsgIdAndTxt("AT:WrongArg","Second argument must be a 6 x N matrix");
       /* ALLOCATE memory for the output array of the same size as the input  */
       plhs[0] = mxDuplicateArray(prhs[1]);
       r_in = mxGetDoubles(plhs[0]);
 
-      RFCavityPass(r_in, Length, charge*Voltage/Energy, Frequency, HarmNumber, TimeLag, PhaseLag, 0, T0, atInvBetaGamma2(Energy, rest_energy), num_particles);
+      RFCavityPass(r_in, Length, normv, Frequency, HarmNumber, TimeLag, PhaseLag, 0, T0, invbetagamma2, num_particles);
 
     }
   else if (nrhs == 0)

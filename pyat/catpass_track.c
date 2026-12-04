@@ -90,7 +90,7 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
 
     struct parameters *param = &(lattice_data->params);
     npy_uint32 num_elements = lattice_data->num_elements;
-    double invbetagamma2 = atInvBetaGamma2(param->energy, param->rest_energy);
+    double invbetagamma2 = param->invbetagamma2;
 
     if (!keep_counter) param->nturn = counter;
 
