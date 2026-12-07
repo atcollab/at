@@ -189,10 +189,7 @@ typedef void (*kick_block_fn)(double *, int, const double *, const double *, int
             for (int c = 0; c < nb; c++) r0[k*PARTICLE_BLOCK + c] = rt[k*PARTICLE_BLOCK + c]; \
         integrator_slice(PARTICLE_LOOP, KICK_BLOCK, rt, nb, irho, A, B, max_order, rad_const, diff_const, NULL) \
         for (int c = 0; c < nb; c++) { \
-            const double r0c[6] = {r0[c], r0[PARTICLE_BLOCK + c], r0[2*PARTICLE_BLOCK + c], \
-                r0[3*PARTICLE_BLOCK + c], r0[4*PARTICLE_BLOCK + c], r0[5*PARTICLE_BLOCK + c]}; \
-            const double *r6 = r0c; \
-            (void)r6; \
+            LOAD_PARTICLE(r0, c); \
             INTEGRATOR_PREFIX; \
             { \
                 LOAD_PARTICLE(rt, c) \
