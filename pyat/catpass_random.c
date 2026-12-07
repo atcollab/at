@@ -25,8 +25,8 @@ PyObject *reset_rng(PyObject *self, PyObject *args, PyObject *kwargs)
         &rank, &seed)) {
         return NULL;
     }
-    pcg32_srandom_r(&(module_data->common_state), seed, AT_RNG_INC);
-    pcg32_srandom_r(&(module_data->thread_state), seed, rank);
+    pcg32_srandom_r(&(module_data->common_rng), seed, AT_RNG_INC);
+    pcg32_srandom_r(&(module_data->thread_rng), seed, rank);
     Py_RETURN_NONE;
 }
 
@@ -35,8 +35,8 @@ PyObject *common_rng(PyObject *self)
     at_state *module_data = (at_state*)PyModule_GetState(self);
     if (module_data == NULL) return NULL;
 
-    double drand = atrandd_r(&(module_data->common_state));
-    return Py_BuildValue("d", drand);
+    double drand = atrandd_r(&(module_data->common_rng));
+    return PyFloat_FromDouble(drand);
 }
 
 PyObject *thread_rng(PyObject *self)
@@ -44,8 +44,8 @@ PyObject *thread_rng(PyObject *self)
     at_state *module_data = (at_state*)PyModule_GetState(self);
     if (module_data == NULL) return NULL;
 
-    double drand = atrandd_r(&(module_data->thread_state));
-    return Py_BuildValue("d", drand);
+    double drand = atrandd_r(&(module_data->thread_rng));
+    return PyFloat_FromDouble(drand);
 }
 
 int catpass_random_exec(PyObject *self)
@@ -61,7 +61,7 @@ int catpass_random_exec(PyObject *self)
     at_state *module_data = (at_state *)PyModule_GetState(self);
     if (module_data == NULL) return -1;
 
-    pcg32_srandom_r(&(module_data->common_state), AT_RNG_STATE, AT_RNG_INC);
-    pcg32_srandom_r(&(module_data->thread_state), AT_RNG_STATE, rank);
+    pcg32_srandom_r(&(module_data->common_rng), AT_RNG_STATE, AT_RNG_INC);
+    pcg32_srandom_r(&(module_data->thread_rng), AT_RNG_STATE, rank);
     return 0;
 }
