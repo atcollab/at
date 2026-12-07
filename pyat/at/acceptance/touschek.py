@@ -227,6 +227,11 @@ def _get_vals(
     for i in range(2):
         dpp = ma[:, i]
         um = beta2 * dpp * dpp
+        if np.any(um >= 1):
+            raise ValueError(
+                "Momentum aperture is too large for Touschek lifetime "
+                "calculation, beta^2 * dp^2 >= 1"
+            )
         tm = um / (1 - um)
         km = np.arctan(np.sqrt(tm))
 
