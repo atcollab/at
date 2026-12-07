@@ -62,7 +62,7 @@ def get_bunch_length_espread(ring, zn=None, bunch_curr=None, espread=None):
         bl = bl0
     elif zn is None or bunch_curr is None:
         raise AtError(
-            "Please provide both current and Z/n for bunch " "length calculation"
+            "Please provide both current and Z/n for bunch length calculation"
         )
     else:
         vrf = ring.get_rf_voltage()
@@ -111,12 +111,13 @@ def _bessel_exp(t, B1, B2):
     return np.exp((B2 - B1) * t) / np.sqrt(2 * np.pi * x)
 
 
-def int_piwinski(k, tm, B1, B2):
+def int_piwinski(k, km, B1, B2):
     r"""Integrand of the Piwinski formula
 
-    With :math:`u_m = \beta^2\delta_m^2` and :math:`t_m = u_m/(1-u_m)`, the
-    lower bound is :math:`k_m = \arctan\sqrt{t_m}`.
+    The lower bound is :math:`k_m = \arctan\sqrt{t_m}` with
+    :math:`t_m = u_m/(1-u_m)` and :math:`u_m = \beta^2\delta_m^2`.
     """
+    tm = np.tan(km) ** 2
     t = np.tan(k) ** 2
     fact = (
         (2 * t + 1) ** 2 * (t / tm / (1 + t) - 1) / t
@@ -127,7 +128,7 @@ def int_piwinski(k, tm, B1, B2):
     return fact * _bessel_exp(t, B1, B2) * np.sqrt(1 + t)
 
 
-def _int_c(k, tm, B1, B2):
+def _int_c(k, um, B1, B2):
     r"""Integrand of C(s), from Fu et al., Eq. (27)
 
     With :math:`u_m = \beta^2\delta_m^2` and :math:`t_m = u_m/(1-u_m)`, the
@@ -136,6 +137,7 @@ def _int_c(k, tm, B1, B2):
     same finite-interval transformation used after Eq. (42) in Piwinski's
     https://arxiv.org/abs/physics/9903034.
     """
+    tm = um / (1 - um)
     t = np.tan(k) ** 2
     fact = np.sqrt((1 + t) ** 5 / t**3) * (
         t / (tm * (1 + t)) - 1 + 0.5 * np.log(tm * (1 + t) / t)
@@ -143,11 +145,12 @@ def _int_c(k, tm, B1, B2):
     return fact * _bessel_exp(t, B1, B2) * 2 * np.sqrt(t) * (1 + t)
 
 
-def _int_f(k, tm, B1, B2):
+def _int_f(k, um, B1, B2):
     r"""Integrand of F(s), from Fu et al., Eq. (28)
 
     The substitution, bounds and Jacobian are as in :func:`_int_c`.
     """
+    tm = um / (1 - um)
     t = np.tan(k) ** 2
     fact = 0.5 * np.sqrt((1 + t) ** 5 / t**3) * np.log(tm * (1 + t) / t)
     return fact * _bessel_exp(t, B1, B2) * 2 * np.sqrt(t) * (1 + t)
@@ -232,11 +235,13 @@ def _get_vals(
                 "Momentum aperture is too large for Touschek lifetime "
                 "calculation, beta^2 * dp^2 >= 1"
             )
-        tm = um / (1 - um)
-        km = np.arctan(np.sqrt(tm))
+        km = np.arctan(np.sqrt(um / (1 - um)))
 
         for ii in range(len(rp)):
-            args = (tm[ii], B1[ii], B2[ii])
+            if piwinski:
+                args = (km[ii], B1[ii], B2[ii])
+            else:
+                args = (um[ii], B1[ii], B2[ii])
             for func, val in zip(integrands, vals):
                 val[i, ii], *_ = integrate.quad(
                     func,
@@ -259,9 +264,7 @@ def _get_vals(
                 * np.pi
                 * gamma2
                 * sigs
-                * np.sqrt(
-                    np.prod(sig2, axis=1) - sigp2 * sigp2 * np.prod(dxy2, axis=1)
-                )
+                * np.sqrt(np.prod(sig2, axis=1) - sigp2 * sigp2 * np.prod(dxy2, axis=1))
             )
             * 2
             * np.sqrt(np.pi * (B1 * B1 - B2 * B2))
@@ -307,15 +310,15 @@ def _init_ma_rp(
         try:
             offset = np.broadcast_to(offset, (len(refpts), 6))
         except ValueError:
-            msg = "offset and refpts have incoherent " "shapes: {0}, {1}".format(
+            msg = "offset and refpts have incoherent shapes: {0}, {1}".format(
                 offset.shape, refpts.shape
             )
             raise AtError(msg)
 
     if momap is not None:
-        assert len(momap) == len(
-            refpts
-        ), "Input momap and refpts have different lengths"
+        assert len(momap) == len(refpts), (
+            "Input momap and refpts have different lengths"
+        )
 
     if check_zero:
         mask = [ring[r].Length > 0.0 for r in refpts]
@@ -323,10 +326,11 @@ def _init_ma_rp(
         mask = [True for _ in refpts]
 
     if not np.all(mask):
-        zerolength_warning = "zero-length elements removed " "from lifetime calculation"
+        zerolength_warning = "zero-length elements removed from lifetime calculation"
         warnings.warn(AtWarning(zerolength_warning))
-        assert len(refpts[mask]) > 2, \
-            'After removing zero-length elements: len(refpts)<2'
+        assert len(refpts[mask]) > 2, (
+            "After removing zero-length elements: len(refpts)<2"
+        )
 
     refpts = refpts[mask]
     if offset is not None:
@@ -354,6 +358,19 @@ def _init_ma_rp(
     else:
         ma, rp = momap, refpts
     return ma, rp
+
+
+def _check_polarization(method, polarization):
+    if not isinstance(method, TouschekMethod):
+        raise TypeError("method must be a TouschekMethod")
+    if not isinstance(polarization, Real):
+        raise TypeError("polarization must be a real scalar degree.")
+    if not 0.0 <= polarization <= 1.0:
+        raise ValueError("polarization must be finite and between 0 and 1")
+    polarization = float(polarization)
+    if method is TouschekMethod.PIWINSKI and polarization != 0.0:
+        raise ValueError("polarization is only supported with TouschekMethod.FU")
+    return polarization
 
 
 def get_lifetime(
@@ -418,13 +435,14 @@ def get_lifetime(
         ma: momentum aperture (len(refpts), 2) array
         refpts: refpts used for momentum aperture calculation
                 (len(refpts), ) array
-        C, F, A_avg: only for ``method=TouschekMethod.FU`` with nonzero
-                ``polarization``, see the notes. ``C`` and ``F`` are rates
-                in s^-1 at each ``refpts`` (averaged over the two planes),
-                ``A_avg`` is dimensionless.
+        C: rate in s^-1 at each ``refpts`` (averaged over the two planes),
+                for both methods
+        F, A_avg: rate in s^-1 at each ``refpts`` and the dimensionless
+                ratio ``-<F>/<C>``, only for ``method=TouschekMethod.FU``
+                with nonzero ``polarization``, otherwise ``None``
 
     Raises:
-        TypeError: If ``polarization`` is not a real scalar or is a boolean
+        TypeError: If ``polarization`` is not a real scalar
         ValueError: If ``polarization`` is outside [0, 1], or nonzero with
                 ``method=TouschekMethod.PIWINSKI``
 
@@ -458,16 +476,7 @@ def get_lifetime(
        rings", Phys. Rev. Accel. Beams 27, 124401 (2024).
        https://doi.org/10.1103/PhysRevAccelBeams.27.124401
     """
-    if not isinstance(method, TouschekMethod):
-        raise TypeError("method must be a TouschekMethod")
-    if not isinstance(polarization, Real):
-        raise TypeError("polarization must be a real scalar degree.")
-    if not 0.0 <= polarization <= 1.0:
-        raise ValueError("polarization must be finite and between 0 and 1")
-    polarization = float(polarization)
-    if method is TouschekMethod.PIWINSKI and polarization != 0.0:
-        raise ValueError("polarization is only supported with TouschekMethod.FU")
-
+    polarization = _check_polarization(method, polarization)
     interpolate = kwargs.pop("interpolate", True)
     epsabs = kwargs.pop("epsabs", 1.0e-16)
     epsrel = kwargs.pop("epsrel", 1.0e-12)
@@ -499,14 +508,13 @@ def get_lifetime(
     c = np.mean(val_c, axis=0)
     c_avg = np.average(c, weights=lengths)
     if val_f is None:
-        return 1 / c_avg, ma, rp
+        return 1 / c_avg, ma, rp, c, None, None
 
     f = np.mean(val_f, axis=0)
     f_avg = np.average(f, weights=lengths)
     tl = 1 / (c_avg + f_avg * polarization**2)
     a_avg = -f_avg / c_avg
     return tl, ma, rp, c, f, a_avg
-
 
 
 def get_scattering_rate(
@@ -520,11 +528,16 @@ def get_scattering_rate(
     momap=None,
     refpts=None,
     offset=None,
+    method=TouschekMethod.PIWINSKI,
+    polarization=0.0,
     **kwargs,
 ):
-    """Touschek scattering rate calculation
+    r"""Touschek scattering rate calculation
 
     Computes the touschek scattering using the Piwinski formula
+    (``method=TouschekMethod.PIWINSKI``, default) or the formula of Fu et al.
+    (``method=TouschekMethod.FU``). For Fu, the rate is
+    :math:`C + F\,P^2` at the given ``polarization``.
 
     args:
         ring:            ring use for tracking
@@ -542,6 +555,10 @@ def get_scattering_rate(
         refpts=None:     ``refpts`` where the momentum aperture is calculated,
                          the default is to compute it for all elements in the
                          ring, ``len(refpts)>2`` is required
+        method:          :py:class:`TouschekMethod`, ``PIWINSKI`` (default)
+                         or ``FU``
+        polarization:    beam polarization degree between 0 and 1, default 0.
+                         Only used with ``method=TouschekMethod.FU``
         resolution:      minimum distance between 2 grid points, default=1.0e-3
         amplitude:       max. amplitude for ``RADIAL`` and ``CARTESIAN`` or
                          initial step in ``RECURSIVE``
@@ -576,7 +593,8 @@ def get_scattering_rate(
         offset=offset,
         **kwargs,
     )
-    val_c, _ = _get_vals(
+    polarization = _check_polarization(method, polarization)
+    val_c, val_f = _get_vals(
         ring,
         rp,
         ma,
@@ -586,12 +604,15 @@ def get_scattering_rate(
         sigs=sigs,
         sigp=sigp,
         zn=zn,
+        method=method,
+        compute_f=polarization > 0.0,
         epsabs=epsabs,
         epsrel=epsrel,
     )
-    scattering_rate = (
-        np.mean(val_c, axis=0) * bunch_curr / ring.revolution_frequency / qe
-    )
+    rate = np.mean(val_c, axis=0)
+    if val_f is not None:
+        rate = rate + np.mean(val_f, axis=0) * polarization**2
+    scattering_rate = rate * bunch_curr / ring.revolution_frequency / qe
     return scattering_rate, ma, rp
 
 
