@@ -1,7 +1,7 @@
 /*
  * This file contains the Python interface to AT, compatible with
  * Python 3 only. It provides a module 'catpass' containing 4 python functions:
- * line_store, line_pass, elem_pass, diffusion_matrix
+ * store_line, line_pass, elem_pass, diffusion_matrix
  */
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
@@ -196,6 +196,8 @@ static struct LibraryListElement* get_track_function(at_state *module_data, PyOb
 /* Fill the param structure with default values */
 static void default_parameters(struct parameters *param, at_state *module_data)
 {
+    static double zeros[1] = {0.0};
+
     param->nturn = 0;
     param->num_turns = 0;
     param->RingLength = 0.0;
@@ -207,55 +209,54 @@ static void default_parameters(struct parameters *param, at_state *module_data)
     param->invbetagamma2 = 0.0;
     param->beam_current = 0.0;
     param->nbunch = 1;
-    param->bunch_spos = (double[1]){0.0};
-    param->bunch_currents = (double[1]){0.0};
-    param->common_rng=&(module_data->common_state);
-    param->thread_rng=&(module_data->thread_state);
+    param->bunch_spos = zeros;
+    param->bunch_currents = zeros;
+    param->common_rng=&(module_data->common_rng);
+    param->thread_rng=&(module_data->thread_rng);
     param->bdiff = NULL;
-    param->fillpattern = (double[1]){1.0};
+    param->fillpattern = zeros;
     param->harmonic_number = 1;
 }
 
-/* Fill the param structure with data form the Lattice object */
-static void lattice_parameters(
+void run_parameters(
     struct parameters *param,
-    at_state *module_data,
-    PyObject *lattice,
-    PyObject *particle
+    PyObject *pyParticle,
+    PyObject *pyEnergy,
+    PyArrayObject *bspos
 )
 {
-     if (particle != NULL)     /* Try argument first */
-        Py_INCREF(particle);
-    else if (lattice != NULL) /* otherwise take from lattice */
-        particle =  PyObject_GetAttrString(lattice, "particle");
-
-    if (particle != NULL) {
-        GET_ATTRIBUTE(&(param->rest_energy), PyFloat_AsDouble, particle, "rest_energy");
-        GET_ATTRIBUTE(&param->charge, PyFloat_AsDouble, particle, "charge");
-        GET_ATTRIBUTE(&param->energy, PyFloat_AsDouble, particle, "energy");
-        Py_DECREF(particle);
-    }
-    else {
-        PyErr_Clear();
+    if (pyParticle != NULL) {
+        GET_ATTRIBUTE(&(param->rest_energy), PyFloat_AsDouble, pyParticle, "rest_energy");
+        GET_ATTRIBUTE(&param->charge, PyFloat_AsDouble, pyParticle, "charge");
+        GET_ATTRIBUTE(&param->energy, PyFloat_AsDouble, pyParticle, "energy");
     }
 
-    if (lattice != NULL) {
-       GET_ATTRIBUTE(&param->energy, PyFloat_AsDouble, lattice, "energy");
+    if (pyEnergy != NULL) {
+        param->energy = PyFloat_AsDouble(pyEnergy);
     }
+
+    if (bspos != NULL)
+        param->bunch_spos = PyArray_DATA(bspos);
 }
 
-static void energy_parameters(struct parameters *param, at_state *module_data, double arg_energy)
+/* Fill the param structure with data form the Lattice object */
+static void lattice_parameters(at_state *module_data, lat_state *lattice_data, PyObject *lattice)
 {
-    if (arg_energy > 0.0) param->energy = arg_energy;
+    struct parameters *param = &(lattice_data->params);
+    PyObject *pyParticle =  PyObject_GetAttrString(lattice, "particle");
+    if (pyParticle != NULL) PyErr_Clear();
 
-    double invbetagamma2 = atInvBetaGamma2(param->energy, param->rest_energy);
-    param->invbetagamma2 = invbetagamma2;
-    param->T0 = param->RingLength * sqrt(1.0 + param->invbetagamma2) / C0;
-}
+    PyObject *pyEnergy = PyObject_GetAttrString(lattice, "energy");
+    if (pyEnergy == NULL) PyErr_Clear();
 
-/* Fill the param structure with filling pattern */
-static void set_current_fillpattern(struct parameters *param, lat_state *lattice_data, PyObject *lattice, PyArrayObject *bspos)
-{
+    PyArrayObject *bspos = (PyArrayObject *)PyObject_GetAttrString(lattice, "bunch_spos");
+    lattice_data->bunch_spos = bspos;
+    if (bspos == NULL) PyErr_Clear();
+
+    run_parameters(param, pyParticle, pyEnergy, bspos);
+    Py_XDECREF(pyParticle);
+    Py_XDECREF(pyEnergy);
+
     PyArrayObject *bcurrents = (PyArrayObject *)PyObject_GetAttrString(lattice, "bunch_currents");
     lattice_data->bunch_currents = bcurrents;
     if (bcurrents != NULL) {
@@ -271,19 +272,19 @@ static void set_current_fillpattern(struct parameters *param, lat_state *lattice
 
     PyArrayObject *fillpattern = (PyArrayObject *)PyObject_GetAttrString(lattice, "fillpattern");
     lattice_data->fillpattern = fillpattern;
-    if (fillpattern != NULL) param->fillpattern = PyArray_DATA(fillpattern);
-    else PyErr_Clear();
-
-    if (bspos == NULL)
-        bspos = (PyArrayObject *)PyObject_GetAttrString(lattice, "bunch_spos");
+    if (fillpattern != NULL)
+        param->fillpattern = PyArray_DATA(fillpattern);
     else
-        Py_INCREF(bspos);
+        PyErr_Clear();
 
-    lattice_data->bunch_spos = bspos;
-    if (bspos != NULL) param->bunch_spos = PyArray_DATA(bspos);
-    else PyErr_Clear();
+}
 
-    GET_ATTRIBUTE(&(param->harmonic_number), PyLong_AsLong, lattice, "harmonic_number");
+void energy_parameters(struct parameters *param, double energy)
+{
+    double invbetagamma2 = atInvBetaGamma2(energy, param->rest_energy);
+    param->energy = energy;
+    param->invbetagamma2 = invbetagamma2;
+    param->T0 = param->RingLength * sqrt(1.0 + param->invbetagamma2) / C0;
 }
 
 static void *free_lattice(lat_state *lattice_data)
@@ -292,7 +293,7 @@ static void *free_lattice(lat_state *lattice_data)
     PyObject **elem = lattice_data->element_list;
 
 //  atPrintf("Freeing lattice\n");
-    for (npy_uint32 elem_index=lattice_data->num_elements; elem_index > 0; elem_index--) {
+    for (unsigned long elem_index=lattice_data->num_elements; elem_index > 0; elem_index--) {
         free(*elem_data++);
         Py_XDECREF(*elem++);   /* Release the stored elements */
     }
@@ -311,25 +312,21 @@ static void *free_lattice(lat_state *lattice_data)
 
 static void *allocate_lattice(
     at_state *module_data,
-    PyObject *lattice,
-    double energy,
-    PyObject *particle,
-    PyArrayObject *bspos
+    PyObject *lattice
 )
 {
     PyObject **elem;
     double *elem_length;
     track_function *integrator,integr;
     PyObject **pyintegrator;
-    npy_uint32 num_elements = PyList_Size(lattice);
+    unsigned long num_elements = PyList_Size(lattice);
     double length = 0.0;
     struct elem **elem_data;
 
     lat_state *lattice_data = (lat_state *)calloc(1, sizeof(lat_state));
     struct parameters *param = &(lattice_data->params);
     default_parameters(param, module_data);
-    lattice_parameters(param, module_data, lattice, particle);
-    set_current_fillpattern(param, lattice_data, lattice, bspos);
+    lattice_parameters(module_data, lattice_data, lattice);
 
     lattice_data->num_elements = num_elements;
 
@@ -356,7 +353,7 @@ static void *allocate_lattice(
     /* List of python integrators kwargs, make sure all pointers are initially NULL */
 /*  lattice_data->kwargs_list = (PyObject **)calloc(num_elements, sizeof(PyObject *));*/
 
-    for (npy_uint32 elem_index = 0; elem_index < num_elements; elem_index++) {
+    for (unsigned long elem_index = 0; elem_index < num_elements; elem_index++) {
         double lg = 0.0;
         struct LibraryListElement *track_function;
         PyObject *el = PyList_GET_ITEM(lattice, elem_index);
@@ -383,7 +380,6 @@ static void *allocate_lattice(
 
     param->RingLength = length;
     param->nturn = 0;
-    energy_parameters(param, module_data, energy);
 
     return lattice_data;
 }
@@ -394,26 +390,40 @@ static void free_capsule(PyObject *capsule)
     free_lattice (lattice_data);
 }
 
-static PyObject *line_store(PyObject *self, PyObject *args, PyObject *kwargs)
+static PyObject *set_turn_number(PyObject *self, PyObject *args)
 {
-    static char *kwlist[] = {"","energy", "particle", "bunch_spos", NULL};
+    /* Positional arguments */
+    PyObject *capsule = NULL;
+    unsigned long long nturn = 0;
 
+    if (!PyArg_ParseTuple(args, "O!K", &PyCapsule_Type, &capsule, &nturn)) return NULL;
+    lat_state *lattice_data  = (lat_state *)PyCapsule_GetPointer(capsule, CAPSULE_NAME);
+    if (lattice_data == NULL) return NULL;
+    lattice_data->params.nturn += nturn;
+    Py_RETURN_NONE;
+}
+
+static PyObject *get_turn_number(PyObject *self, PyObject *args)
+{
+    /* Positional arguments */
+    PyObject *capsule = NULL;
+
+    if (!PyArg_ParseTuple(args, "O!", &PyCapsule_Type, &capsule)) return NULL;
+    lat_state *lattice_data  = (lat_state *)PyCapsule_GetPointer(capsule, CAPSULE_NAME);
+    if (lattice_data == NULL) return NULL;
+    return PyLong_FromUnsignedLongLong(lattice_data->params.nturn);
+}
+
+static PyObject *store_line(PyObject *self, PyObject *args)
+{
     /* Positional arguments */
     PyObject *lattice;
 
-    /* Keyword arguments*/
-    double energy=-1.0;
-    PyObject *particle=NULL;
-    PyArrayObject *bspos=NULL;
-
     at_state *module_data = (at_state *)PyModule_GetState(self);
 
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O!|$dO!O!", kwlist,
-        &PyList_Type, &lattice,
-        &energy, module_data->particle_type, &particle,
-        &PyArray_Type, &bspos)) return NULL;
+    if (!PyArg_ParseTuple(args, "O!",  &PyList_Type, &lattice)) return NULL;
 
-    lat_state *lattice_data = allocate_lattice(module_data, lattice, energy, particle, bspos);
+    lat_state *lattice_data = allocate_lattice(module_data, lattice);
     if (lattice_data == NULL) return NULL;
     return PyCapsule_New(lattice_data, CAPSULE_NAME, free_capsule);
 }
@@ -428,16 +438,16 @@ static PyObject *elem_pass(PyObject *self, PyObject *args, PyObject *kwargs)
     PyObject *element;
     PyArrayObject *rin;
     /* Keyword arguments */
-    double energy = 0.0;
-    PyObject *particle = NULL;
+    PyObject *pyEnergy = NULL;
+    PyObject *pyParticle = NULL;
 
     at_state *module_data = (at_state*)PyModule_GetState(self);
     if (module_data == NULL) return NULL;
 
     default_parameters(&param, module_data);
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O!O!|$dO!", kwlist,
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O!O!|$O!O!", kwlist,
         module_data->element_type, &element,  &PyArray_Type, &rin,
-        &energy, module_data->particle_type, &particle)) {
+        &PyFloat_Type, &pyEnergy, module_data->particle_type, &pyParticle)) {
         return NULL;
     }
     /* Validate input */
@@ -452,11 +462,11 @@ static PyObject *elem_pass(PyObject *self, PyObject *args, PyObject *kwargs)
     }
     struct LibraryListElement* track_ptr = get_track_function(module_data, element);
     if (!track_ptr) return NULL;
-    npy_uint32 num_particles = (PyArray_SIZE(rin)/6);
+    unsigned long num_particles = (PyArray_SIZE(rin)/6);
     double *drin = PyArray_DATA(rin);
 
-    lattice_parameters(&param, module_data, NULL, particle);
-    energy_parameters(&param, module_data, energy);
+    run_parameters(&param, pyParticle, pyEnergy, NULL);
+    energy_parameters(&param, param.energy);
     GET_ATTRIBUTE(&length, PyFloat_AsDouble, element, "Length");
 
     track_function integrator = track_ptr->FunctionHandle;
@@ -488,16 +498,16 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
     PyObject *element;
     PyArrayObject *rin;
     /* Keyword parameters */
-    double energy = 0.0;
-    PyObject *particle = NULL;
+    PyObject *pyEnergy = NULL;
+    PyObject *pyParticle = NULL;
 
     at_state *module_data = (at_state*)PyModule_GetState(self);
     if (module_data == NULL) return NULL;
 
     default_parameters(&param, module_data);
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O!O!|$dO!", kwlist,
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O!O!|$O!O!", kwlist,
         module_data->element_type, &element,  &PyArray_Type, &rin,
-        &energy, module_data->particle_type, &particle)) {
+        &PyFloat_Type, &pyEnergy, module_data->particle_type, &pyParticle)) {
         return NULL;
     }
     /* Validate input */
@@ -512,14 +522,14 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
     }
     struct LibraryListElement* track_ptr = get_track_function(module_data, element);
     if (!track_ptr) return NULL;
-    npy_uint32 num_particles = (PyArray_SIZE(rin)/6);
+    unsigned long num_particles = (PyArray_SIZE(rin)/6);
     if (num_particles != 1) {
         return PyErr_Format(PyExc_ValueError, "Number of particles should be 1");
     }
     double *drin = (double *)PyArray_DATA(rin);
 
-    lattice_parameters(&param, module_data, NULL, particle);
-    energy_parameters(&param, module_data, energy);
+    run_parameters(&param, pyParticle, pyEnergy, NULL);
+    energy_parameters(&param, param.energy);
     GET_ATTRIBUTE(&length, PyFloat_AsDouble, element, "Length");
 
     for (int i = 0; i < 6; i++) orb[i] = drin[i];
@@ -574,6 +584,7 @@ static int catpass_exec(PyObject *self)
     if (pyclight == NULL) return -1;
     module_data->clight = PyFloat_AsDouble(pyclight);
     Py_DECREF(pyclight);
+
     return 0;
 }
 
@@ -587,14 +598,27 @@ static void catpass_free(void *self)
 /* Method table */
 
 static PyMethodDef AtMethods[] = {
-    {"line_store",  (PyCFunction)line_store, METH_VARARGS | METH_KEYWORDS,
-    PyDoc_STR("line_store(lattice, *, energy=None, Particle=None)\n\n"
+    {"store_line",  (PyCFunction)store_line, METH_VARARGS,
+    PyDoc_STR("store_line(lattice, *, energy=None, Particle=None)\n\n"
               "Allocate memory for a lattice.\n\n"
               "Parameters:\n"
               "    lattice (Lattice):          AT lattice\n\n"
               "Keyword Arguments:\n"
               "    energy (float | None):      nominal energy [eV]. Default: from the lattice\n"
               "    particle (Particle | None): circulating particle. Default: from the lattice\n"
+            )},
+    {"set_turn_number",  (PyCFunction)set_turn_number, METH_VARARGS,
+    PyDoc_STR("set_turn_number(linedata, turn_number)\n\n"
+              "Store the turn number for a lattice.\n\n"
+              "Parameters:\n"
+              "    linedata:           Lattice data as returned by *store_line*\n"
+              "    turn_number (int):  Turn number to store\n"
+            )},
+    {"get_turn_number",  (PyCFunction)get_turn_number, METH_VARARGS,
+    PyDoc_STR("get_turn_number(linedata)\n\n"
+              "Retrieve the turn number for a lattice.\n\n"
+              "Parameters:\n"
+              "    linedata:           Lattice data as returned by *store_line*\n"
             )},
     {"line_pass",  (PyCFunction)line_pass, METH_VARARGS | METH_KEYWORDS,
     PyDoc_STR("(linedata, r_in, n_turns=1, refpts=at.End, *, "
@@ -604,7 +628,7 @@ static PyMethodDef AtMethods[] = {
               "Record 6D phase space at elements corresponding to *refpts* for each turn.\n"
               "\n"
               "Parameters:\n"
-              "    linedata:           lattice data as returned by *line_store*\n"
+              "    linedata:           lattice data as returned by *store_line*\n"
               "    rin:                6 x n_particles Fortran-ordered numpy array.\n"
               "      On return, rin contains the final coordinates of the particles\n\n"
               "Keyword Arguments:\n"

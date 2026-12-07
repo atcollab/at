@@ -32,8 +32,8 @@ typedef struct _at_state {
     double electron_mass;
     double clight;
     /* state buffers for RNGs */
-    pcg32_random_t common_state;
-    pcg32_random_t thread_state;
+    pcg32_random_t common_rng;
+    pcg32_random_t thread_rng;
     PyObject *particle_type;
     PyObject *element_type;
     int last_turn;
@@ -45,7 +45,7 @@ typedef struct _lat_state {
     PyArrayObject *bunch_currents;
     PyArrayObject *bunch_spos;
     PyArrayObject *fillpattern;
-    npy_uint32 num_elements;
+    unsigned long num_elements;
     struct elem **elemdata_list;
     PyObject **element_list;
     double *elemlength_list;
@@ -59,6 +59,13 @@ PyObject *reset_rng(PyObject *self, PyObject *args, PyObject *kwargs);
 PyObject *common_rng(PyObject *self);
 PyObject *thread_rng(PyObject *self);
 int catpass_random_exec(PyObject *self);
+void run_parameters(
+    struct parameters *param,
+    PyObject *pyparticle,
+    PyObject *pyenergy,
+    PyArrayObject *bspos
+);
+void energy_parameters(struct parameters *param, double energy);
 
 static void *error_return(int elem_number, int count, ...)
 {

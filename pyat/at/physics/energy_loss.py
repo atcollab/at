@@ -145,7 +145,7 @@ def _rf_phase(
     voltage: float | None = None,
     slip_factor: float | None = None,
 ) -> float:
-    """RF phase π - phi_s of the synchronous particle, with energy gain -q·voltage.
+    """RF phase π - phi_s of the synchronous particle, with energy gain q·voltage.
 
     Arguments default to the values of *ring*.
     """
@@ -155,11 +155,11 @@ def _rf_phase(
         voltage = ring.rf_voltage
     if slip_factor is None:
         slip_factor = ring.disable_6d(copy=True).slip_factor
-    energy_gain = -ring.particle.charge * voltage
+    energy_gain = ring.particle.charge * voltage
     rf_phase = np.arcsin(u0 / abs(energy_gain))
     if slip_factor > 0.0:
         rf_phase = np.pi - rf_phase
-    if energy_gain < 0.0:
+    if energy_gain > 0.0:
         rf_phase -= np.pi
     return rf_phase
 
@@ -180,13 +180,13 @@ def _synchronous_points(
     potential_sign = -1.0 if slip_factor > 0.0 else 1.0
 
     def dE(ct):
-        return np.sum(-Vc * np.sin(k * np.subtract.outer(ct, tl0)), axis=-1)
+        return np.sum(Vc * np.sin(k * np.subtract.outer(ct, tl0)), axis=-1)
 
     def g(ct):
         return dE(ct) - u0
 
     def Vp(ct):
-        integ = np.sum(Vc / k * np.cos(k * np.subtract.outer(ct, tl0)), axis=-1)
+        integ = np.sum(-Vc / k * np.cos(k * np.subtract.outer(ct, tl0)), axis=-1)
         return potential_sign * (u0 * ct - integ)
 
     imain = np.argmin(freq)
@@ -290,7 +290,7 @@ def get_timelag_fromU0(
         err_string = "All cavities must have a positive frequency"
         raise AtError(err_string)
     voltages = np.array([cav.Voltage for cav in ring.select(cavpts)])
-    Vc = -ring.particle.charge * voltages
+    Vc = ring.particle.charge * voltages
     tl0 = np.array([cav.TimeLag for cav in ring.select(cavpts)])
     try:
         frf = singlev(freq)

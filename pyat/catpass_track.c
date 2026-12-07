@@ -2,6 +2,7 @@
 #include <Python.h>
 #include "catpass.h"
 #include "atvelocity.h"
+#include "atrandom.c"
 #ifdef _OPENMP
 #include <string.h>
 #include <omp.h>
@@ -42,8 +43,9 @@ static void checkiflost(double *drin, npy_uint32 np, int num_elem, int num_turn,
 
 PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
     static char *kwlist[] = {
-        "", "", "nturns", "refpts", "turn", "keep_counter",
-        "omp_num_threads", "losses", "start_elem", "end_elem", NULL
+        "", "", "nturns", "refpts", "energy", "particle", "bunch_spos",
+        "turn", "keep_counter", "seed", "rank", "omp_num_threads", "losses",
+        "start_elem", "end_elem", NULL
     };
     PyObject *pyLossTurn = NULL;
     PyObject *pyLossElem = NULL;
@@ -54,45 +56,67 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
     bool *lost = NULL;
     double *lossCoords = NULL;
     npy_uint32 *refpts = NULL;
-    npy_uint32 nextref;
-    unsigned int nextrefindex;
-    unsigned int num_refpts = 0;
+    unsigned long nextref;
+    unsigned long nextrefindex;
+    unsigned long num_refpts = 0;
     npy_intp outdims[4];
     npy_intp pdims[1];
     #ifdef _OPENMP
     int maxthreads;
     #endif /*_OPENMP*/
 
+    /* thread random generator */
+    pcg32_random_t common_rng;
+    pcg32_random_t thread_rng;
+
+    /* Integrator arguments */
+    struct parameters param;
+
     /* Positional arguments */
-    PyObject *capsule = NULL;
-    PyArrayObject *rin = NULL;
-    int num_turns=1;
+    PyObject *capsule = NULL;       /* O! */
+    PyArrayObject *rin = NULL;      /* O! */
+    unsigned long long num_turns = 1; /* K */
     /* Keyword arguments */
-    PyArrayObject *refs=NULL;
-    int counter=0;
-    int keep_counter=0;
-    npy_uint32 omp_num_threads=0;
-    int losses=0;
-    npy_uint32 start_elem = 0;
-    npy_uint32 end_elem = 0;
+    PyArrayObject *refs=NULL;       /* O! */
+    PyObject *pyEnergy = NULL;      /* O! */
+    PyObject *pyParticle = NULL;    /* O! */
+    PyArrayObject *pyBunchSpos = NULL;  /* O! */
+    unsigned long long counter=0;   /* K */
+    int keep_counter=0;             /* p */
+    unsigned long long seed = 0;    /* K */
+    int rank = 0;                   /* i */
+    npy_uint32 omp_num_threads=0;   /* I */
+    int losses=0;                   /* p */
+    unsigned long start_elem = 0;   /* k */
+    unsigned long end_elem = 0;     /* k */
 
     at_state *module_data = (at_state *)PyModule_GetState(self);
     if (module_data == NULL) return NULL;
 
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O!O!|iO!$ipIpii", kwlist,
-        &PyCapsule_Type, &capsule, &PyArray_Type, &rin, &num_turns,
-        &PyArray_Type, &refs, &counter,
-        &keep_counter, &omp_num_threads, &losses,
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O!O!|KO!$O!O!O!KpKiIpkk", kwlist,
+        &PyCapsule_Type, &capsule, &PyArray_Type, &rin, &num_turns, &PyArray_Type, &refs,
+        &PyFloat_Type, &pyEnergy, module_data->particle_type, &pyParticle,
+        &PyArray_Type, &pyBunchSpos,
+        &counter, &keep_counter,
+        &seed, &rank, &omp_num_threads, &losses,
         &start_elem, &end_elem)) return NULL;
 
     lat_state *lattice_data  = (lat_state *)PyCapsule_GetPointer(capsule, CAPSULE_NAME);
     if (lattice_data == NULL) return NULL;
 
-    struct parameters *param = &(lattice_data->params);
-    npy_uint32 num_elements = lattice_data->num_elements;
-    double invbetagamma2 = param->invbetagamma2;
+    /* initialise the local random generators */
+    pcg32_srandom_r(&common_rng, seed, AT_RNG_INC);
+    pcg32_srandom_r(&thread_rng, seed, rank);
 
-    if (!keep_counter) param->nturn = counter;
+    /* Initialize parameters */
+    param = lattice_data->params;
+    if (!keep_counter) param.nturn = counter;
+    param.num_turns = num_turns;
+    param.common_rng = &common_rng;
+    param.thread_rng = &thread_rng;
+    run_parameters(&param, pyParticle, pyEnergy, pyBunchSpos);
+
+    unsigned long num_elements = lattice_data->num_elements;
 
     if (PyArray_DIM(rin,0) != 6) {
         return PyErr_Format(PyExc_ValueError, "rin is not 6D");
@@ -105,6 +129,8 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
     }
     double *drin = PyArray_DATA(rin);
     npy_uint32 num_particles = (PyArray_SIZE(rin)/6);
+//     atPrintf("rank: %d, n_part: %d, n_turns: %d, next_turn: %d, %g, %g\n", rank, num_particles,
+//         num_turns, param.nturn, atrandd_r(&common_rng), atrandd_r(&thread_rng));
     npy_uint32 np6 = num_particles*6;
     if (refs) {
         if (PyArray_TYPE(refs) != NPY_UINT32) {
@@ -130,19 +156,19 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
     #endif /*_OPENMP*/
 
     /* Check for partial turn tracking */
-    if (end_elem==0) end_elem = num_elements;
-    if (num_elements!=0) {
-        if (start_elem<0 || start_elem>=num_elements) {
+    if (end_elem == 0) end_elem = num_elements;
+    if (num_elements != 0) {
+        if (start_elem >= num_elements) {
             char errMsg[64];
-            sprintf(errMsg,"start_elem out of range, %d not in [0..%d]",start_elem,num_elements-1);
+            sprintf(errMsg,"start_elem out of range, %d not in [0..%d]",start_elem, num_elements-1);
             return PyErr_Format(PyExc_ValueError, errMsg);
         }
-        if (end_elem<0 || end_elem>num_elements) {
+        if (end_elem > num_elements) {
             char errMsg[64];
-            sprintf(errMsg,"end_elem out of range, %d not in [0..%d]",start_elem,num_elements);
+            sprintf(errMsg,"end_elem out of range, %d not in [0..%d]",start_elem, num_elements);
             return PyErr_Format(PyExc_ValueError, errMsg);
         }
-        if (start_elem>end_elem) {
+        if (start_elem > end_elem) {
             return PyErr_Format(PyExc_ValueError, "end_elem must be greater that start_elem");
         }
         if ((end_elem!=num_elements) && (num_turns!=1)) {
@@ -169,7 +195,7 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
         lossCoords = PyArray_DATA((PyArrayObject *)pyLossCoords);
     }
 
-    for (int turn = 0; turn < num_turns; turn++) {
+    for (unsigned long long turn = 0; turn < num_turns; turn++) {
         PyObject **element = lattice_data->element_list;
         double *elem_length = lattice_data->elemlength_list;
         track_function *integrator = lattice_data->integrator_list;
@@ -177,10 +203,12 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
 /*      PyObject **kwargs = lattice_data->kwargs_list; */
         struct elem **elemdata = lattice_data->elemdata_list;
         double s_coord = 0.0;
+/*      Update energy-related parameters when ramping */
+        energy_parameters(&param, param.energy);
 
         if (start_elem != 0) {
             /* Update pointers and s_coord when start_elem is not 0 */
-            for (npy_uint32 elem_index = 0; elem_index < start_elem; elem_index++ ) {
+            for (unsigned long elem_index = 0; elem_index < start_elem; elem_index++ ) {
                 s_coord += *elem_length++;
                 element++;
                 integrator++;
@@ -191,27 +219,27 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
 
         nextrefindex = 0;
         nextref= (nextrefindex<num_refpts) ? refpts[nextrefindex++] : INT_MAX;
-        for (npy_uint32 elem_index = start_elem; elem_index < end_elem; elem_index++) {
-            param->s_coord = s_coord;
+        for (unsigned long elem_index = start_elem; elem_index < end_elem; elem_index++) {
+            param.s_coord = s_coord;
             if (elem_index == nextref) {
                 memcpy(drout, drin, np6*sizeof(double));
                 drout += np6; /*  shift the location to write to in the output array */
                 nextref = (nextrefindex<num_refpts) ? refpts[nextrefindex++] : INT_MAX;
             }
             /* non-relativistic time of flight, entrance half */
-            atVelocityShift(drin, num_particles, 0.5*(*elem_length), invbetagamma2);
+            atVelocityShift(drin, num_particles, 0.5*(*elem_length), param.invbetagamma2);
             /* the actual integrator call */
             if (*pyintegrator) {
                 PyObject *res = PyObject_CallFunctionObjArgs(*pyintegrator, rin, *element, NULL);
                 if (!res) return error_return(elem_index, 5, rout, pyLost, pyLossTurn, pyLossElem, pyLossCoords);       /* trackFunction failed */
                 Py_DECREF(res);
             } else {
-                *elemdata = (*integrator)(*element, *elemdata, drin, num_particles, param);
+                *elemdata = (*integrator)(*element, *elemdata, drin, num_particles, &param);
                 if (!*elemdata) return error_return(elem_index, 5, rout, pyLost, pyLossTurn, pyLossElem, pyLossCoords); /* trackFunction failed */
             }
            /* non-relativistic time of flight, exit half */
-            atVelocityShift(drin, num_particles, 0.5*(*elem_length), invbetagamma2);
-            checkiflost(drin, num_particles, elem_index, param->nturn, lossTurn, lossElem, lost, lossCoords);
+            atVelocityShift(drin, num_particles, 0.5*(*elem_length), param.invbetagamma2);
+            checkiflost(drin, num_particles, elem_index, param.nturn, lossTurn, lossElem, lost, lossCoords);
             s_coord += *elem_length++;
             element++;
             integrator++;
@@ -223,7 +251,7 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
             memcpy(drout, drin, np6*sizeof(double));
             drout += np6; /*  shift the location to write to in the output array */
         }
-        param->nturn++;
+        param.nturn++;
         start_elem = 0;
     }
 

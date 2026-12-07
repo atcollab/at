@@ -84,7 +84,7 @@ def get_slip_factor(ring: Lattice, **kwargs) -> float:
     Returns:
         eta (float):    Slip factor :math:`\eta`
     """
-    etac = 1.0 - ring.beta**2 - get_mcf(ring, **kwargs)
+    etac = (ring.particle.rest_energy / ring.energy) ** 2 - get_mcf(ring, **kwargs)
     return etac
 
 

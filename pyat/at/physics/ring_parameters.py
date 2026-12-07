@@ -139,7 +139,7 @@ def radiation_parameters(
     rp.U0 = U0
     emitx = _cq(ring.particle) * gamma2 * rp.i5 / Jx / rp.i2
     alphac = rp.i1 / circumference
-    etac = 1.0 - beta * beta - alphac
+    etac = (ring.particle.rest_energy / E0) ** 2 - alphac
     rp.sigma_e = sqrt(_cq(ring.particle) * gamma2 * rp.i3 / Je / rp.i2)
     try:
         voltage = ring.rf_voltage
@@ -151,8 +151,8 @@ def radiation_parameters(
         rp.sigma_l = nan
     else:
         rp.voltage = voltage
-        energy_gain = -ring.particle.charge * voltage
-        if U0 <= abs(energy_gain):
+        energy_gain = abs(ring.particle.charge * voltage)
+        if U0 <= energy_gain:
             rp.phi_s = np.mod(pi - _rf_phase(ring, U0, voltage, etac), 2.0 * pi)
         else:
             rp.phi_s = nan
