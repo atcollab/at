@@ -460,10 +460,8 @@ def get_lifetime(
     """
     if not isinstance(method, TouschekMethod):
         raise TypeError("method must be a TouschekMethod")
-    if isinstance(polarization, (bool, np.bool_)) or not isinstance(
-        polarization, Real
-    ):
-        raise TypeError("polarization must be a real scalar degree, not a boolean")
+    if not isinstance(polarization, Real):
+        raise TypeError("polarization must be a real scalar degree.")
     if not 0.0 <= polarization <= 1.0:
         raise ValueError("polarization must be finite and between 0 and 1")
     polarization = float(polarization)
