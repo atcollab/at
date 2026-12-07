@@ -51,20 +51,20 @@
 /* Explicitly unrolled, so that r6 is kept in registers even at -O2 */
 #define LOAD_PARTICLE(rt, c) \
     double r6[6]; \
-    r6[0] = rt[c]; \
-    r6[1] = rt[PARTICLE_BLOCK + c]; \
-    r6[2] = rt[2*PARTICLE_BLOCK + c]; \
-    r6[3] = rt[3*PARTICLE_BLOCK + c]; \
-    r6[4] = rt[4*PARTICLE_BLOCK + c]; \
-    r6[5] = rt[5*PARTICLE_BLOCK + c];
+    r6[0] = (rt)[c]; \
+    r6[1] = ((rt) + PARTICLE_BLOCK)[c]; \
+    r6[2] = ((rt) + 2*PARTICLE_BLOCK)[c]; \
+    r6[3] = ((rt) + 3*PARTICLE_BLOCK)[c]; \
+    r6[4] = ((rt) + 4*PARTICLE_BLOCK)[c]; \
+    r6[5] = ((rt) + 5*PARTICLE_BLOCK)[c];
 
 #define STORE_PARTICLE(rt, c) \
-    rt[c] = r6[0]; \
-    rt[PARTICLE_BLOCK + c] = r6[1]; \
-    rt[2*PARTICLE_BLOCK + c] = r6[2]; \
-    rt[3*PARTICLE_BLOCK + c] = r6[3]; \
-    rt[4*PARTICLE_BLOCK + c] = r6[4]; \
-    rt[5*PARTICLE_BLOCK + c] = r6[5];
+    (rt)[c] = r6[0]; \
+    ((rt) + PARTICLE_BLOCK)[c] = r6[1]; \
+    ((rt) + 2*PARTICLE_BLOCK)[c] = r6[2]; \
+    ((rt) + 3*PARTICLE_BLOCK)[c] = r6[3]; \
+    ((rt) + 4*PARTICLE_BLOCK)[c] = r6[4]; \
+    ((rt) + 5*PARTICLE_BLOCK)[c] = r6[5];
 
 /* The block contains only alive particles: no test needed */
 #define PARTICLE_LOOP(rt, nb, ...) \
