@@ -62,19 +62,13 @@ def disable_varelem(ring):
     return ring
 
 
-def initialize_lpass(lattice: Iterable[Element], nturns: int, kwargs) -> list[Element]:
+def initialize_lpass(lattice: Sequence[Element], nturns: int, kwargs) -> list[Element]:
     """Function to initialize keyword arguments for lattice tracking."""
-    if not isinstance(lattice, list):
-        lattice = list(lattice)
     nbunch = getattr(lattice, "nbunch", 1)
     if not kwargs.pop("unfold_beam", True):
         kwargs["bunch_spos"] = np.zeros(nbunch)
     no_bm = _set_beam_monitors(lattice, nbunch, nturns)
     kwargs["keep_lattice"] = kwargs.get("keep_lattice", False) and no_bm
-    if not kwargs.get("use_mp", False):
-        kwargs.pop("pool_size", None)
-        kwargs.pop("start_method", None)
-    return lattice
 
 
 def fortran_align(func):
