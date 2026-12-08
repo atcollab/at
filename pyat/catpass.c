@@ -277,6 +277,7 @@ static void lattice_parameters(at_state *module_data, lat_state *lattice_data, P
     else
         PyErr_Clear();
 
+    GET_ATTRIBUTE(&param->harmonic_number, PyLong_AsLong, lattice, "harmonic_number");
 }
 
 void energy_parameters(struct parameters *param, double energy)

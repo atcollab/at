@@ -123,7 +123,7 @@ def test_track_beamloading(hmba_lattice, func):
     ring.set_beam_current(0.2)
     at.add_beamloading(ring, 2 * 44e3, 2 * 400, 1)
     rin = numpy.zeros((6, 1))
-    if "win" in platform:
+    if platform.startswith("win"):
         with pytest.raises(Exception):  # noqa: B017
             func(ring, rin, refpts=[], in_place=True)
     else:
@@ -167,7 +167,7 @@ def test_buffers(hmba_lattice):
     vbh = numpy.zeros((nturns, *bl_elem.Vbeam_buffer.shape))
     vgh = numpy.zeros((nturns, *bl_elem.Vgen_buffer.shape))
     vbbh = numpy.zeros((nturns, *bl_elem.Vbunch_buffer.shape))
-    if "win" in platform:
+    if platform.startswith("win"):
         pass
     else:
         for i in numpy.arange(nturns):
