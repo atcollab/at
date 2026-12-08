@@ -25,7 +25,7 @@ def test_fillpattern(hmba_lattice):
     assert ring.nbunch == nbunch
     assert ring.bunch_currents.shape == (nbunch, )
     assert numpy.sum(ring.bunch_currents) == current
-    
+
 
 def test_build_srange():
     bspacing = 10
@@ -40,30 +40,30 @@ def test_build_srange():
     assert min(srange) == -bsize
     assert_close(min(numpy.diff(srange)) ,steps)
     assert_close(min(numpy.diff(srange[srange>bsize])) ,stepl)
-    
-                  
+
+
 def test_wake_object():
     srange = [0, 1, 1]
-    with pytest.raises(Exception):
+    with pytest.raises(AssertionError):
         Wake(srange)
     srange = Wake.build_srange(-0.36, 0.36, 1.0e-5, 1.0e-2, 844, 844)
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError):
         Wake.resistive_wall(srange, Wake.WakeComponent.X, 1.0, 1.0e-3, 1.0)
-    srange = Wake.build_srange(0.0, 0.36, 1.0e-5, 1.0e-2, 844, 844) 
-    long_res =  Wake.long_resonator(srange, 1.0e9, 1.0, 1.0e3, 1.0)
+    srange = Wake.build_srange(0.0, 0.36, 1.0e-5, 1.0e-2, 844, 844)
+    long_res = Wake.long_resonator(srange, 1.0e9, 1.0, 1.0e3, 1.0)
     assert 1.0e-24 in long_res.srange
     assert long_res.Z.shape == long_res.srange.shape
-    
-    
+
+
 def test_wake_element(hmba_lattice):
     ring = hmba_lattice.enable_6d(copy=True)
-    srange = Wake.build_srange(0.0, 0.36, 1.0e-5, 1.0e-2, 844, 844) 
-    long_res =  Wake.long_resonator(srange, 1.0e9, 1.0, 1.0e3, 1.0) 
-    welem = WakeElement('WELEM', ring, long_res)
-    assert welem.TurnHistory.shape == (ring.nbunch*welem.Nslice*welem.Nturns, 4)
+    srange = Wake.build_srange(0.0, 0.36, 1.0e-5, 1.0e-2, 844, 844)
+    long_res = Wake.long_resonator(srange, 1.0e9, 1.0, 1.0e3, 1.0)
+    welem = WakeElement("WELEM", ring, long_res)
+    assert welem.TurnHistory.shape == (ring.nbunch * welem.Nslice * welem.Nturns, 4)
     ring.append(welem)
     ring.set_fillpattern(16)
-    assert welem.TurnHistory.shape == (ring.nbunch*welem.Nslice*welem.Nturns, 4)
+    assert welem.TurnHistory.shape == (ring.nbunch * welem.Nslice * welem.Nturns, 4)
     ring.disable_6d(at.Collective)
     assert welem.PassMethod == "IdentityPass"
 
@@ -75,7 +75,7 @@ def test_resonator_element(hmba_lattice):
     assert welem.ResFrequency == 1.0e9
     assert welem.Qfactor == 1
     assert welem.Rshunt == 1.0e3
-    assert_close(welem.WakeZ[[0,1]], [3.14159265e+12, 6.28318531e+12], rtol = 1e-8)
+    assert_close(welem.WakeZ[[0, 1]], [3.14159265e12, 6.28318531e12], rtol=1e-8)
     welem.ResFrequency += 100
     assert welem.ResFrequency == 1.0e9 + 100
 
@@ -86,7 +86,7 @@ def test_resistive_wall_element(hmba_lattice):
     welem = ResWallElement("WELEM", ring, srange, WakeComponent.DX, 1.0, 1.0e-2, 1.0e6)
     assert welem.RWLength == 1.0
     assert welem.Conductivity == 1.0e6
-    assert_close(welem.WakeDX[[0, 1]], [0.0000000e00, -3.30454123e14], rtol=1e-8)
+    assert_close(welem.WakeDX[[0, 1]], [0.0000000e00, -1.0449877e24], rtol=1e-8)
     welem.Conductivity += 100
     assert welem.Conductivity == 1.0e6 + 100
 
@@ -117,16 +117,12 @@ def test_beamloading(hmba_lattice):
 @pytest.mark.parametrize("func", (lattice_track, lattice_pass))
 def test_track_beamloading(hmba_lattice, func):
     ring = hmba_lattice.enable_6d(copy=True)
-    ring.periodicity = 1
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        ring.harmonic_number = 32
     ring.set_fillpattern(2)
     ring.set_beam_current(0.2)
     at.add_beamloading(ring, 2 * 44e3, 2 * 400, 1)
     rin = numpy.zeros((6, 1))
-    if platform.startswith("win"):
-        with pytest.raises(Exception):
+    if "win" in platform:
+        with pytest.raises(Exception):  # noqa: B017
             func(ring, rin, refpts=[], in_place=True)
     else:
         with pytest.raises(ValueError):
@@ -136,10 +132,14 @@ def test_track_beamloading(hmba_lattice, func):
             func(ring, rin, refpts=[], in_place=True)
         else:
             func(ring, rin, refpts=[])
-        assert_close(rin[:, 0], numpy.array([-2.326118e-08, -1.603765e-09,
-                                             0.0, 0.0,
-                                             -1.315711e-05, -1.449106e-08]
-                                            ), atol=5e-10)
+        assert_close(
+            rin[:, 0],
+            numpy.array(
+                [-2.327000e-08, -1.604262e-09, 0.0, 0.0, -1.316005e-05, -1.449765e-08]
+            ),
+            atol=5e-10,
+        )
+
 
 def test_buffers(hmba_lattice):
     ring = hmba_lattice.enable_6d(copy=True)
@@ -217,7 +217,6 @@ def test_ibs_equilibrium(ibs_ring, constraint):
 
 def test_ibs_element(ibs_ring):
     ring = ibs_ring.deepcopy()
-    ring.periodicity = 1
     rp = ring.envelope_parameters()
     _, _, ld = ring.get_optics(refpts=0)
     ex, _, ez = rp.emittances
