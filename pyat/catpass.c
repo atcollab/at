@@ -598,7 +598,7 @@ static void catpass_free(void *self)
 
 /* Method table */
 
-static PyMethodDef AtMethods[] = {
+static PyMethodDef methods[] = {
     {"store_line",  (PyCFunction)store_line, METH_VARARGS,
     PyDoc_STR("store_line(lattice, *, energy=None, Particle=None)\n\n"
               "Allocate memory for a lattice.\n\n"
@@ -698,7 +698,7 @@ static PyMethodDef AtMethods[] = {
    {NULL, NULL, 0, NULL}        /* Sentinel */
 };
 
-static PyModuleDef_Slot catpass_slots[] = {
+static PyModuleDef_Slot slots[] = {
     {Py_mod_exec, catpass_exec},
     {Py_mod_exec, catpass_random_exec},
 #ifdef Py_GIL_DISABLED
@@ -712,8 +712,8 @@ static struct PyModuleDef moduledef = {
     "catpass",        /* m_name */
     PyDoc_STR("Low-level tracking functions"),      /* m_doc */
     sizeof(at_state), /* m_size */
-    AtMethods,        /* m_methods */
-    catpass_slots,    /* m_slots */
+    methods,          /* m_methods */
+    slots,            /* m_slots */
     NULL,             /* m_traverse */
     NULL,             /* m_clear */
     catpass_free,     /* m_free */
