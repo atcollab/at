@@ -77,9 +77,9 @@ def _orbit_dp(ring: Lattice, dp: float = None, guess: Orbit = None, **kwargs):
 
 
 @check_6d(False)
-def _orbit_dct(ring: Lattice, dct: float = None, guess: Orbit = None,
+def _orbit_dct(ring: Lattice, dct: float | None = None, guess: Orbit = None,
                dt: float | None = None, **kwargs):
-    """Solver for fixed ct (*dct*) or time delay (*dt*) per turn"""
+    """Solver for fixed ct (*dct*) or time delay (*dt*) per turn."""
     if dct is not None and dt is not None:
         msg = "Only one of dct and dt may be specified"
         raise AtError(msg)
@@ -208,7 +208,7 @@ def find_orbit4(ring: Lattice, dp: float = None, refpts: Refpts = None, *,
     if orbit is None:
         if df is not None:
             frf = ring.cell_revolution_frequency * ring.cell_harmnumber
-            dt = -ring.cell_length * df / (frf+df) / (ring.beta * clight)
+            dt = -ring.cell_length * df / (frf + df) / (ring.beta * clight)
             orbit = _orbit_dct(ring, dt=dt, keep_lattice=keep_lattice, **kwargs)
         elif dct is not None:
             orbit = _orbit_dct(ring, dct, keep_lattice=keep_lattice, **kwargs)
@@ -300,7 +300,7 @@ def find_sync_orbit(ring: Lattice, dct: float = None, refpts: Refpts = None, *,
     if orbit is None:
         if df is not None:
             frf = ring.cell_revolution_frequency * ring.cell_harmnumber
-            dt = -ring.cell_length * df / (frf+df) / (ring.beta * clight)
+            dt = -ring.cell_length * df / (frf + df) / (ring.beta * clight)
             orbit = _orbit_dct(ring, dt=dt, keep_lattice=keep_lattice, **kwargs)
         elif dp is not None:
             orbit = _orbit_dp(ring, dp, keep_lattice=keep_lattice, **kwargs)
@@ -333,7 +333,7 @@ def _orbit6(ring: Lattice, cavpts=None, guess=None, keep_lattice=False,
     betarel0 = ring.beta
     l0 = get_s_pos(ring, len(ring))[0]
     f_rf = ring.get_rf_frequency()
-    harm_number = round(f_rf*l0/betarel0/clight)
+    harm_number = round(f_rf * l0 / betarel0 / clight)
     dct = betarel0 * clight * harm_number / f_rf - l0
 
     if guess is None:
