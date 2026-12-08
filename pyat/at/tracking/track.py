@@ -13,7 +13,7 @@ __all__ = [
 
 import multiprocessing
 import concurrent.futures
-from collections.abc import Iterable
+from collections.abc import Sequence
 from functools import partial
 from itertools import count
 from warnings import warn
@@ -110,7 +110,6 @@ def _pass_mp(
     r_in,
     args,
     nturns: int = 1,
-    pool_size: int | None = None,
     start_method: str | None = None,
     keep_lattice=False,
     **kwargs,
@@ -127,9 +126,7 @@ def _pass_mp(
         turn_number = get_turn_number(ldata) if keep_lattice else 0
         passfunc = partial(_atpass_spawn, ring, turn_number, nturns=nturns, **kwargs)
     # Start the parallel jobs
-    with concurrent.futures.ProcessPoolExecutor(
-        max_workers=pool_size, mp_context=ctx
-    ) as executor:
+    with concurrent.futures.ProcessPoolExecutor(mp_context=ctx) as executor:
         results = executor.map(passfunc, count(), args)
     _globdata = None
     set_turn_number(ldata, nturns)
@@ -141,14 +138,13 @@ def _pass_mt(
     r_in,
     args,
     nturns: int = 1,
-    pool_size: int | None = None,
     keep_lattice=False,
     **kwargs,
 ):
     ldata = _store_lattice(lattice, keep_lattice)
     passfunc = partial(_atpass_thread, ldata, nturns=nturns, **kwargs)
     # Start the parallel jobs
-    with concurrent.futures.ThreadPoolExecutor(max_workers=pool_size) as executor:
+    with concurrent.futures.ThreadPoolExecutor() as executor:
         results = executor.map(passfunc, count(), args)
     set_turn_number(ldata, nturns)
     return results
@@ -164,7 +160,7 @@ def _element_pass(element: Element, r_in, **kwargs):
 
 @fortran_align
 def _lattice_pass(
-    lattice: list[Element],
+    lattice: Sequence[Element],
     r_in,
     nturns: int = 1,
     refpts: Refpts = End,
@@ -199,13 +195,14 @@ def _lattice_pass(
 
 @fortran_align
 def _plattice_pass(
-    lattice: list[Element],
+    lattice: Sequence[Element],
     r_in,
     nturns: int = 1,
     refpts: Refpts = End,
     *,
     seed=None,
     pool_size: int | None = None,
+    start_method: str | None = None,
     use_mt: bool = False,
     **kwargs,
 ):
@@ -226,7 +223,6 @@ def _plattice_pass(
                 lattice,
                 r_in,
                 args,
-                pool_size=pool_size,
                 refpts=refpts,
                 nturns=nturns,
                 seed=seed,
@@ -237,7 +233,7 @@ def _plattice_pass(
                 lattice,
                 r_in,
                 args,
-                pool_size=pool_size,
+                start_method=start_method,
                 refpts=refpts,
                 nturns=nturns,
                 seed=seed,
@@ -259,12 +255,15 @@ def _plattice_pass(
 
 
 def lattice_track(
-    lattice: Iterable[Element],
+    lattice: Sequence[Element],
     r_in,
     nturns: int = 1,
     refpts: Refpts = End,
     *,
     in_place: bool = False,
+    use_mp: bool | MPMode = False,
+    pool_size: int | None = None,
+    start_method: str | None = None,
     **kwargs,
 ):
     """
@@ -406,7 +405,6 @@ def lattice_track(
          bunches defined by :code:`ring.fillpattern` using a 6D orbit search.
     """
 
-    use_mp = kwargs.pop("use_mp", False)
     use_mp, use_gpu, use_mt = _mp_table[use_mp]
 
     trackdata = {}
@@ -423,7 +421,7 @@ def lattice_track(
     if not in_place:
         r_in = r_in.copy()
 
-    lattice = initialize_lpass(lattice, nturns, kwargs)
+    initialize_lpass(lattice, nturns, kwargs)
     ldtype = [
         ("islost", numpy.bool_),
         ("turn", numpy.uint32),
@@ -437,7 +435,13 @@ def lattice_track(
 
     if use_mp:
         rout = _plattice_pass(
-            lattice, r_in, nturns=nturns, refpts=refpts, use_mt=use_mt, **kwargs
+            lattice, r_in,
+            nturns=nturns,
+            refpts=refpts,
+            use_mt=use_mt,
+            pool_size=pool_size,
+            start_method=start_method,
+            **kwargs,
         )
     else:
         rout = _lattice_pass(
