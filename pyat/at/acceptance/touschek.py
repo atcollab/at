@@ -8,7 +8,7 @@ from ..lattice import Lattice, AtError, AtWarning
 import warnings
 from enum import Enum
 from numbers import Real
-from scipy.special import i0
+from scipy.special import i0e
 from scipy import integrate
 from scipy.optimize import fsolve
 from ..constants import qe, clight, _e_radius
@@ -18,6 +18,7 @@ __all__ = [
     "get_bunch_length_espread",
     "get_lifetime",
     "get_scattering_rate",
+    "get_polarisation_scattering_rate",
 ]
 
 
@@ -97,19 +98,6 @@ def get_beam_sizes(ring, bunch_curr, zn=None, emitx=None, sigs=None, sigp=None):
     return emitx, sigs, sigp
 
 
-def _bessel_exp(t, B1, B2):
-    r"""Return :math:`\exp(-B_1 t) I_0(B_2 t)`
-
-    For :math:`x = B_2 t \geq 500` the approximation
-    :math:`I_0(x)~\frac{\exp(x)}{\sqrt{2 \pi x}}` is used, with the
-    exponentials combined to avoid overflow.
-    """
-    x = B2 * t
-    if x < 500:
-        return np.exp(-B1 * t) * i0(x)
-    return np.exp((B2 - B1) * t) / np.sqrt(2 * np.pi * x)
-
-
 def int_piwinski(k, km, B1, B2):
     r"""Integrand of the Piwinski formula
 
@@ -124,35 +112,35 @@ def int_piwinski(k, km, B1, B2):
         - np.sqrt(t * tm * (1 + t))
         - (2 + 1 / (2 * t)) * np.log(t / tm / (1 + t))
     )
-    return fact * _bessel_exp(t, B1, B2) * np.sqrt(1 + t)
+    return fact * np.exp((B2 - B1) * t) * i0e(B2 * t) * np.sqrt(1 + t)
 
 
-def _int_c(k, um, B1, B2):
+def _int_c(k, km, B1, B2):
     r"""Integrand of C(s), from Fu et al., Eq. (27)
 
-    With :math:`u_m = \beta^2\delta_m^2` and :math:`t_m = u_m/(1-u_m)`, the
-    lower bound is :math:`k_m = \arctan\sqrt{t_m}`. The substitution
-    :math:`t = \tan^2 k` has Jacobian :math:`dt/dk = 2\sqrt{t}(1+t)`, the
-    same finite-interval transformation used after Eq. (42) in Piwinski's
+    The lower bound is :math:`k_m = \arctan\sqrt{t_m}` with
+    :math:`t_m = u_m/(1-u_m)` and :math:`u_m = \beta^2\delta_m^2`. The
+    substitution :math:`t = \tan^2 k` has Jacobian :math:`dt/dk = 2\sqrt{t}(1+t)`,
+    the same finite-interval transformation used after Eq. (42) in Piwinski's
     https://arxiv.org/abs/physics/9903034.
     """
-    tm = um / (1 - um)
+    tm = np.tan(km) ** 2
     t = np.tan(k) ** 2
     fact = np.sqrt((1 + t) ** 5 / t**3) * (
         t / (tm * (1 + t)) - 1 + 0.5 * np.log(tm * (1 + t) / t)
     )
-    return fact * _bessel_exp(t, B1, B2) * 2 * np.sqrt(t) * (1 + t)
+    return fact * np.exp((B2 - B1) * t) * i0e(B2 * t) * 2 * np.sqrt(t) * (1 + t)
 
 
-def _int_f(k, um, B1, B2):
+def _int_f(k, km, B1, B2):
     r"""Integrand of F(s), from Fu et al., Eq. (28)
 
     The substitution, bounds and Jacobian are as in :func:`_int_c`.
     """
-    tm = um / (1 - um)
+    tm = np.tan(km) ** 2
     t = np.tan(k) ** 2
     fact = 0.5 * np.sqrt((1 + t) ** 5 / t**3) * np.log(tm * (1 + t) / t)
-    return fact * _bessel_exp(t, B1, B2) * 2 * np.sqrt(t) * (1 + t)
+    return fact * np.exp((B2 - B1) * t) * i0e(B2 * t) * 2 * np.sqrt(t) * (1 + t)
 
 
 def _get_vals(
@@ -237,10 +225,7 @@ def _get_vals(
         km = np.arctan(np.sqrt(um / (1 - um)))
 
         for ii in range(len(rp)):
-            if piwinski:
-                args = (km[ii], B1[ii], B2[ii])
-            else:
-                args = (um[ii], B1[ii], B2[ii])
+            args = (km[ii], B1[ii], B2[ii])
             for func, val in zip(integrands, vals):
                 val[i, ii], *_ = integrate.quad(
                     func,
@@ -315,9 +300,9 @@ def _init_ma_rp(
             raise AtError(msg)
 
     if momap is not None:
-        assert len(momap) == len(
-            refpts
-        ), "Input momap and refpts have different lengths"
+        assert len(momap) == len(refpts), (
+            "Input momap and refpts have different lengths"
+        )
 
     if check_zero:
         mask = [ring[r].Length > 0.0 for r in refpts]
@@ -327,9 +312,9 @@ def _init_ma_rp(
     if not np.all(mask):
         zerolength_warning = "zero-length elements removed from lifetime calculation"
         warnings.warn(AtWarning(zerolength_warning))
-        assert (
-            len(refpts[mask]) > 2
-        ), "After removing zero-length elements: len(refpts)<2"
+        assert len(refpts[mask]) > 2, (
+            "After removing zero-length elements: len(refpts)<2"
+        )
 
     refpts = refpts[mask]
     if offset is not None:
@@ -430,15 +415,11 @@ def get_lifetime(
         epsabs, epsrel:  integral absolute and relative tolerances
 
     Returns:
-        tl: touschek lifetime, double expressed in seconds
+        tl: touschek lifetime, double expressed in seconds, at the given
+                ``polarization``
         ma: momentum aperture (len(refpts), 2) array
         refpts: refpts used for momentum aperture calculation
                 (len(refpts), ) array
-        C: rate in s^-1 at each ``refpts`` (averaged over the two planes),
-                for both methods
-        F, A_avg: rate in s^-1 at each ``refpts`` and the dimensionless
-                ratio ``-<F>/<C>``, only for ``method=TouschekMethod.FU``
-                with nonzero ``polarization``, otherwise ``None``
 
     Raises:
         TypeError: If ``polarization`` is not a real scalar
@@ -460,11 +441,9 @@ def get_lifetime(
          nonrelativistic collisions in the center-of-mass frame. The
          inverse lifetime is :math:`1/\tau(P) = \langle C\rangle +
          \langle F\rangle P^2`, with length-weighted averages
-         :math:`\langle\cdot\rangle`. For nonzero ``polarization`` the
-         function returns ``(tl, ma, refpts, C, F, A_avg)`` with
-         :math:`A_\mathrm{avg} = -\langle F\rangle/\langle C\rangle`, and
-         another degree can be evaluated from
-         :math:`\tau(P) = \tau(0)/(1 - A_\mathrm{avg} P^2)`.
+         :math:`\langle\cdot\rangle`. The rates :math:`C` and :math:`F` are
+         given by :py:func:`get_scattering_rate` and
+         :py:func:`get_polarisation_scattering_rate`.
 
     .. [1] A. Piwinski, "The Touschek Effect in Strong Focusing Storage
        Rings", arXiv:physics/9903034 (1999).
@@ -507,13 +486,12 @@ def get_lifetime(
     c = np.mean(val_c, axis=0)
     c_avg = np.average(c, weights=lengths)
     if val_f is None:
-        return 1 / c_avg, ma, rp, c, None, None
+        return 1 / c_avg, ma, rp
 
     f = np.mean(val_f, axis=0)
     f_avg = np.average(f, weights=lengths)
     tl = 1 / (c_avg + f_avg * polarization**2)
-    a_avg = -f_avg / c_avg
-    return tl, ma, rp, c, f, a_avg
+    return tl, ma, rp
 
 
 def get_scattering_rate(
@@ -528,15 +506,14 @@ def get_scattering_rate(
     refpts=None,
     offset=None,
     method=TouschekMethod.PIWINSKI,
-    polarization=0.0,
     **kwargs,
 ):
     r"""Touschek scattering rate calculation
 
-    Computes the touschek scattering using the Piwinski formula
-    (``method=TouschekMethod.PIWINSKI``, default) or the formula of Fu et al.
-    (``method=TouschekMethod.FU``). For Fu, the rate is
-    :math:`C + F\,P^2` at the given ``polarization``.
+    Computes the polarization-independent Touschek scattering rate with the
+    Piwinski formula (``method=TouschekMethod.PIWINSKI``, default) or the
+    :math:`C` rate of Fu et al. (``method=TouschekMethod.FU``). For the
+    polarization dependence use :py:func:`get_polarisation_scattering_rate`.
 
     args:
         ring:            ring use for tracking
@@ -556,8 +533,6 @@ def get_scattering_rate(
                          ring, ``len(refpts)>2`` is required
         method:          :py:class:`TouschekMethod`, ``PIWINSKI`` (default)
                          or ``FU``
-        polarization:    beam polarization degree between 0 and 1, default 0.
-                         Only used with ``method=TouschekMethod.FU``
         resolution:      minimum distance between 2 grid points, default=1.0e-3
         amplitude:       max. amplitude for ``RADIAL`` and ``CARTESIAN`` or
                          initial step in ``RECURSIVE``
@@ -586,14 +561,13 @@ def get_scattering_rate(
     ma, rp = _init_ma_rp(
         ring,
         refpts=refpts,
+        offset=offset,
         momap=momap,
         interpolate=interpolate,
         check_zero=False,
-        offset=offset,
         **kwargs,
     )
-    polarization = _check_polarization(method, polarization)
-    val_c, val_f = _get_vals(
+    val_c, _ = _get_vals(
         ring,
         rp,
         ma,
@@ -604,6 +578,68 @@ def get_scattering_rate(
         sigp=sigp,
         zn=zn,
         method=method,
+        epsabs=epsabs,
+        epsrel=epsrel,
+    )
+    scattering_rate = (
+        np.mean(val_c, axis=0) * bunch_curr / ring.revolution_frequency / qe
+    )
+    return scattering_rate, ma, rp
+
+
+def get_polarisation_scattering_rate(
+    ring,
+    emity,
+    bunch_curr,
+    emitx=None,
+    sigs=None,
+    sigp=None,
+    zn=None,
+    momap=None,
+    refpts=None,
+    offset=None,
+    polarization=0.0,
+    **kwargs,
+):
+    r"""Touschek scattering rate of Fu et al. [2]_ at a given polarization
+
+    Returns :math:`\langle C\rangle + \langle F\rangle P^2` expressed in
+    event/seconds at each ``refpts``, averaged over the two planes. Only
+    ``TouschekMethod.FU`` has a polarization dependence. Arguments are as in
+    :py:func:`get_scattering_rate`, plus:
+
+        polarization:    beam polarization degree between 0 and 1, default 0.
+
+    Returns:
+        scattering_rate: double array (len(refpts), ) in event/seconds
+        ma: momentum aperture (len(refpts), 2) array
+        refpts: refpts used for momentum aperture calculation
+                (len(refpts), ) array
+    """
+    polarization = _check_polarization(TouschekMethod.FU, polarization)
+    interpolate = kwargs.pop("interpolate", True)
+    epsabs = kwargs.pop("epsabs", 1.0e-16)
+    epsrel = kwargs.pop("epsrel", 1.0e-12)
+    ma, rp = _init_ma_rp(
+        ring,
+        refpts=refpts,
+        offset=offset,
+        momap=momap,
+        interpolate=interpolate,
+        check_zero=False,
+        **kwargs,
+    )
+    val_c, val_f = _get_vals(
+        ring,
+        rp,
+        ma,
+        emity,
+        bunch_curr,
+        emitx=emitx,
+        sigs=sigs,
+        sigp=sigp,
+        zn=zn,
+        method=TouschekMethod.FU,
         compute_f=polarization > 0.0,
         epsabs=epsabs,
         epsrel=epsrel,
@@ -618,3 +654,4 @@ def get_scattering_rate(
 Lattice.get_bunch_length_espread = get_bunch_length_espread
 Lattice.get_lifetime = get_lifetime
 Lattice.get_scattering_rate = get_scattering_rate
+Lattice.get_polarisation_scattering_rate = get_polarisation_scattering_rate
