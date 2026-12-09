@@ -300,9 +300,9 @@ def _init_ma_rp(
             raise AtError(msg)
 
     if momap is not None:
-        assert len(momap) == len(refpts), (
-            "Input momap and refpts have different lengths"
-        )
+        assert len(momap) == len(
+            refpts
+        ), "Input momap and refpts have different lengths"
 
     if check_zero:
         mask = [ring[r].Length > 0.0 for r in refpts]
@@ -312,9 +312,9 @@ def _init_ma_rp(
     if not np.all(mask):
         zerolength_warning = "zero-length elements removed from lifetime calculation"
         warnings.warn(AtWarning(zerolength_warning))
-        assert len(refpts[mask]) > 2, (
-            "After removing zero-length elements: len(refpts)<2"
-        )
+        assert (
+            len(refpts[mask]) > 2
+        ), "After removing zero-length elements: len(refpts)<2"
 
     refpts = refpts[mask]
     if offset is not None:
