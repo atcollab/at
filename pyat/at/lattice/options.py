@@ -8,6 +8,7 @@ import multiprocessing
 import os
 from contextlib import contextmanager
 from contextvars import ContextVar
+from typing import ClassVar
 
 from numpy.random import Generator, PCG64, SeedSequence
 
@@ -115,6 +116,10 @@ class _Dst:
 
 class _Random:
     """Random generators for AT."""
+
+    # class variables
+    common: ClassVar[Generator]
+    thread: ClassVar[Generator]
 
     def __init__(self):
         self.reset()
