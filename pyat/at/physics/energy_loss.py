@@ -72,7 +72,7 @@ def get_energy_loss(
             return simplerad.U0 / coef
 
         i2 = 0.0
-        coef = _cgamma(ring.particle) / 2.0 / np.pi * ring.energy**4
+        coef = _cgamma(ring.particle) / 2.0 / np.pi * ring.energy**4 * ring.beta**3
         for el in ring:
             if isinstance(el, Dipole):
                 i2 += dipole_i2(el)

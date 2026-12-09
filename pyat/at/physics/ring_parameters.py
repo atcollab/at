@@ -128,19 +128,19 @@ def radiation_parameters(
     gamma = ring.gamma
     gamma2 = gamma * gamma
     beta = ring.beta
-    U0 = _cgamma(ring.particle) / 2.0 / pi * E0**4 * rp.i2
+    U0 = _cgamma(ring.particle) / 2.0 / pi * E0**4 * beta**3 * rp.i2
     Jx = 1.0 - rp.i4 / rp.i2
     Jz = 1.0
-    Je = 2.0 + rp.i4 / rp.i2
+    Je = 2.0 * beta**2 + rp.i4 / rp.i2
     damping_partition_numbers = np.array([Jx, Jz, Je])
     revolution_period = circumference / clight / beta
-    ct = 2.0 * E0 / U0 * revolution_period
+    ct = 2.0 * beta**2 * E0 / U0 * revolution_period
     rp.E0 = E0
     rp.U0 = U0
-    emitx = _cq(ring.particle) * gamma2 * rp.i5 / Jx / rp.i2
+    emitx = _cq(ring.particle) * gamma2 / beta * rp.i5 / Jx / rp.i2
     alphac = rp.i1 / circumference
     etac = (ring.particle.rest_energy / E0) ** 2 - alphac
-    rp.sigma_e = sqrt(_cq(ring.particle) * gamma2 * rp.i3 / Je / rp.i2)
+    rp.sigma_e = sqrt(_cq(ring.particle) * gamma2 / beta * rp.i3 / Je / rp.i2)
     try:
         voltage = ring.rf_voltage
     except AtError:
@@ -218,7 +218,7 @@ def envelope_parameters(
     rev_freq = ring.revolution_frequency
     rp.Tau = 1.0 / rev_freq / beamdata.damping_rates / ring.periodicity
     alpha = 1.0 / rp.Tau
-    rp.J = 4.0 * alpha / np.sum(alpha)
+    rp.J = (2.0 + 2.0 * ring.beta**2) * alpha / np.sum(alpha)
     rp.tunes6, _ = np.modf(ring.periodicity * beamdata.tunes)
     rp.phi_s = np.mod(pi - _rf_phase(ring, rp.U0, voltage), 2.0 * pi)
     rp.voltage = voltage

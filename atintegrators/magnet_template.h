@@ -1,6 +1,7 @@
 #include "atconstants.h"
 #include "atelem.c"
 #include "atlalib.c"
+#include "atvelocity.h"
 #include "integrators.h"
 
 #ifndef CHECK_NSTEPS
@@ -80,12 +81,14 @@ static void magnet(double *r, double le, double bending_angle,
 #endif
 #if defined(RADIATION)
     double gamma0,
+    double invbetagamma2,
     double mass_ratio,
     double charge2,
     double *bdiff,
 #endif
 #if defined(QUANTUM)
     double gamma0,
+    double invbetagamma2,
     double mass_ratio,
     double charge2,
     pcg32_random_t *rng,
@@ -97,11 +100,15 @@ static void magnet(double *r, double le, double bending_angle,
 
     #if defined(RADIATION) || defined(QUANTUM)
     /* Inside the element, momenta are relative to scaling*P0 */
-    if (scaling != 1.0) gamma0 = sqrt(1.0 + scaling*scaling*(gamma0*gamma0 - 1.0));
+    if (scaling != 1.0) {
+        gamma0 = sqrt(1.0 + scaling*scaling*(gamma0*gamma0 - 1.0));
+        invbetagamma2 /= scaling*scaling;
+    }
+    double betagamma0 = gamma0/sqrt(1.0 + invbetagamma2);
     #endif
     #ifdef RADIATION
-    double rad_const = RAD_CONST*charge2*mass_ratio*pow(gamma0, 3);
-    double diff_const = DIF_CONST*charge2*mass_ratio*mass_ratio*pow(gamma0, 5);
+    double rad_const = RAD_CONST*charge2*mass_ratio*pow(betagamma0, 3);
+    double diff_const = DIF_CONST*charge2*mass_ratio*mass_ratio*pow(betagamma0, 5);
     #else
     double *bdiff = NULL;
     #endif
@@ -236,6 +243,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     }
     #if defined(RADIATION) || defined(QUANTUM)
     double gamma0 = atGamma(Param->energy, Elem->Energy, Param->rest_energy); check_error();
+    double invbetagamma2 = atInvBetaGamma2(atEnergy(Param->energy, Elem->Energy), Param->rest_energy);
     double mass_ratio = atMassRatio(Param->rest_energy);
     double charge2 = Param->charge*Param->charge;
     #ifdef DIFFUSION
@@ -265,12 +273,14 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
 #endif /* E2_DIPOLE */
 #if defined(RADIATION)
                 gamma0,
+                invbetagamma2,
                 mass_ratio,
                 charge2,
                 bdiff,
 #endif /* RADIATION */
 #if defined(QUANTUM)
                 gamma0,
+                invbetagamma2,
                 mass_ratio,
                 charge2,
                 Param->thread_rng,
@@ -329,6 +339,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         double charge = -1.0;
         if (nrhs > 2) atProperties(prhs[2], &Energy, &rest_energy, &charge);
         double gamma0 = atGamma(Energy, Energy, rest_energy);
+        double invbetagamma2 = atInvBetaGamma2(Energy, rest_energy);
         double mass_ratio = atMassRatio(rest_energy);
         double charge2 = charge*charge;
         #endif
@@ -351,12 +362,14 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         #endif
         #if defined(RADIATION)
             gamma0,
+            invbetagamma2,
             mass_ratio,
             charge2,
             NULL,
         #endif
         #if defined(QUANTUM)
             gamma0,
+            invbetagamma2,
             mass_ratio,
             charge2,
             &pcg32_global,

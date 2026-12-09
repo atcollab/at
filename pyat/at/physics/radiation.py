@@ -442,7 +442,7 @@ def get_radiation_integrals(
         return np.array([0.0, di2, 0.0, 0.0, 0.0])
 
     Brho = ring.BRho
-    elosscoef = _cgamma(ring.particle) / 2.0 / pi * ring.energy**4
+    elosscoef = _cgamma(ring.particle) / 2.0 / pi * ring.energy**4 * ring.beta**3
     integrals = np.zeros((5,))
 
     if twiss is None:

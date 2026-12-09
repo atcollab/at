@@ -468,9 +468,10 @@ static double getEnergy(pcg32_random_t *rng, double ec)
 
 #define INTEGRATOR_PREFIX \
     double dp1 = 1.0 + r6[4]; \
-    double gamma = dp1 * gamma0; \
-    double cstec = CST1 * mass_ratio * gamma * gamma * dp1; \
-    double cstng = CST2 * charge2 * gamma; \
+    double energy = sqrt(dp1 * dp1 + invbetagamma2); \
+    double gamma = betagamma0 * energy; \
+    double cstec = CST1 * mass_ratio * gamma * gamma * energy; \
+    double cstng = CST2 * charge2 * gamma * SQR(dp1 / energy); \
     double p_norm = 1.0 / dp1; \
     double xp0 = r6[1] * p_norm; \
     double yp0 = r6[3] * p_norm; \
