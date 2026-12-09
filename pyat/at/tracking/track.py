@@ -13,7 +13,8 @@ __all__ = [
 
 import multiprocessing
 import concurrent.futures
-from collections.abc import Sequence
+from collections.abc import Sequence, Iterable
+from typing import Any
 from functools import partial
 from itertools import count
 from warnings import warn
@@ -181,16 +182,23 @@ def _lattice_pass(
         if not (iscuda() or isopencl()):
             msg = "No GPU support enabled"
             raise AtError(msg)
-        if "harmonic_number" in kwargs:
-            # GPU harmonic_number is computed using round( RF/T0 )
-            kwargs.pop("harmonic_number")
-        if "fillpattern" in kwargs:
-            fp = kwargs.pop("fillpattern")
-            if fp is not None and len(fp) > 0:
-                print("_gpupass(): fillpattern not supported in GPU")
-        return _gpupass(lattice, r_in, nturns, refpts=refs, seed=seed, **kwargs)
+        return _gpupass(
+            lattice,
+            r_in,
+            nturns=nturns,
+            refpts=refs,
+            reuse=kwargs.pop("keep_lattice", False),
+            **kwargs,
+        )
     else:
-        return _atpass(lattice, r_in, nturns=nturns, refpts=refs, seed=seed, **kwargs)
+        return _atpass(
+            lattice,
+            r_in,
+            nturns=nturns,
+            refpts=refs,
+            seed=seed,
+            **kwargs,
+        )
 
 
 @fortran_align
@@ -251,11 +259,11 @@ def _plattice_pass(
             warn(
                 AtWarning("no parallel computation for a single particle"), stacklevel=2
             )
-        return _atpass(lattice, r_in, refpts=refpts,ntruns=nturns, seed=seed, **kwargs)
+        return _atpass(lattice, r_in, refpts=refpts, nturns=nturns, seed=seed, **kwargs)
 
 
 def lattice_track(
-    lattice: Sequence[Element],
+    lattice: Iterable[Element],
     r_in,
     nturns: int = 1,
     refpts: Refpts = End,
@@ -408,20 +416,20 @@ def lattice_track(
     use_mp, use_gpu, use_mt = _mp_table[use_mp]
 
     trackdata = {}
-    trackparam = {}
+    trackparam: dict[str, Any] = {}
     part_kw = ["energy", "particle"]
     try:
         npart = numpy.shape(r_in)[1]
     except IndexError:
         npart = 1
 
-    [trackparam.update((kw, kwargs.get(kw))) for kw in kwargs if kw in part_kw]
-    trackparam.update({"npart": npart})
+    trackparam.update((kw, kwargs.get(kw)) for kw in kwargs if kw in part_kw)
+    trackparam.update(npart=npart)
 
     if not in_place:
         r_in = r_in.copy()
 
-    initialize_lpass(lattice, nturns, kwargs)
+    lattice = initialize_lpass(lattice, nturns, kwargs)
     ldtype = [
         ("islost", numpy.bool_),
         ("turn", numpy.uint32),
@@ -435,7 +443,8 @@ def lattice_track(
 
     if use_mp:
         rout = _plattice_pass(
-            lattice, r_in,
+            lattice,
+            r_in,
             nturns=nturns,
             refpts=refpts,
             use_mt=use_mt,
