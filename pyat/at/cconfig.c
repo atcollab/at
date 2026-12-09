@@ -62,18 +62,26 @@ static PyMethodDef methods[] = {
    {NULL, NULL, 0, NULL}        /* Sentinel */
 };
 
+static PyModuleDef_Slot slots[] = {
+#ifdef Py_GIL_DISABLED
+    {Py_mod_gil, Py_MOD_GIL_NOT_USED},
+#endif
+    {0, NULL}
+};
+
+static struct PyModuleDef moduledef = {
+    PyModuleDef_HEAD_INIT,
+    "cconfig",     /* m_name */
+    PyDoc_STR("C configuration"),      /* m_doc */
+    0,             /* m_size */
+    methods,       /* m_methods */
+    slots,         /* m_slots */
+    NULL,          /* m_traverse */
+    NULL,          /* m_clear */
+    NULL,          /* m_free */
+};
+
 PyMODINIT_FUNC PyInit_cconfig(void)
 {
-    static struct PyModuleDef moduledef = {
-    PyModuleDef_HEAD_INIT,
-    "cconfig",    /* m_name */
-    PyDoc_STR("C configuration"),      /* m_doc */
-    -1,           /* m_size */
-    methods,    /* m_methods */
-    NULL,         /* m_slots */
-    NULL,         /* m_traverse */
-    NULL,         /* m_clear */
-    NULL,         /* m_free */
-    };
-    return PyModule_Create(&moduledef);
+    return PyModuleDef_Init(&moduledef);
 }

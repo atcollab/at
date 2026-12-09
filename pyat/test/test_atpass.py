@@ -1,9 +1,8 @@
 import numpy
 import pytest
 
-from at import elements, uint32_refpts, AtWarning
-from at.tracking.atpass import atpass  # Direct access to the C function
-
+from at import elements, uint32_refpts, AtWarning, Lattice
+from at.tracking.track import _atpass as atpass
 
 def test_incorrect_types_raises_value_error(rin):
     with pytest.raises(TypeError):
@@ -84,9 +83,9 @@ def test_integrator_error(rin):
         atpass(lat, rin, 1)
 
 
-@pytest.mark.parametrize("reuse", (True, False))
-def test_reuse_attributes(rin, reuse):
-    lat = [elements.Drift("drift", 1.0)]
+@pytest.mark.parametrize("keep_lattice", (True, False))
+def test_reuse_attributes(rin, keep_lattice):
+    lat = Lattice([elements.Drift("drift", 1.0)], energy=1.e9)
     rin[0, 0] = 1e-6
     rin[1, 0] = 1e-6
     rin_copy = numpy.copy(rin)
@@ -97,8 +96,8 @@ def test_reuse_attributes(rin, reuse):
     # change an attribute
     lat[0].Length = 2
     # one turn with altered lattice
-    atpass(lat, rin_copy, 1, reuse=reuse)
-    if reuse:
+    atpass(lat, rin_copy, 1, keep_lattice=keep_lattice)
+    if keep_lattice:
         numpy.testing.assert_equal(rin, rin_copy)
     else:
         with pytest.raises(AssertionError):

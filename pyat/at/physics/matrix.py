@@ -259,8 +259,12 @@ def gen_m66_elem(
     length = np.diff(np.array([s_pos[0], s_pos[-1]]))[0]
     kwargs.update({"Length": length})
     m66_mat, _ = find_m66(ring, [], orbit=o6b)
+    m66_mat[5, 4] += length * (ring.particle.rest_energy / ring.energy) ** 2
     if ringrad is not None:
         m66_mat_rad, _ = find_m66(ringrad, [], orbit=o6brad)
+        m66_mat_rad[5, 4] += (
+            length * (ringrad.particle.rest_energy / ringrad.energy) ** 2
+        )
         kwargs.update({"M66Rad": m66_mat_rad})
     if o6b is not None:
         kwargs.update({"T1": -o6b})

@@ -29,6 +29,10 @@ import math
 
 from typing import Any, SupportsIndex
 from collections.abc import Callable, Iterable, Generator
+if sys.version_info >= (3, 13):
+    from types import CapsuleType
+else:
+    CapsuleType = object
 import warnings
 import contextlib
 
@@ -101,7 +105,7 @@ class Lattice(list):
     """
 
     # Class attributes
-    # Attributes displayed:
+    # Attributes to be displayed:
     _disp_attributes = (
         "name",
         "energy",
@@ -111,18 +115,12 @@ class Lattice(list):
         "beam_current",
         "nbunch",
     )
-    # excluded attributes
+    # excluded attributes (coming from load_repr, load_json, load_m, load_madx)
     _excluded_attributes = ("nbunch",)
-    # Attributes propagated in copies:
-    _std_attributes = (
-        "name",
-        "_energy",
-        "_particle",
-        "periodicity",
-        "_cell_harmnumber",
-        "_radiation",
-        "_beam_current",
-        "_fillpattern",
+    _not_to_be_copied = (
+        "in_file",
+        "use",
+        "_cdata",
     )
 
     # Instance attributes
@@ -133,6 +131,7 @@ class Lattice(list):
     _particle: Particle
     _beam_current: float
     _cell_harmnumber: float
+    _cdata: CapsuleType | None = None
 
     # noinspection PyUnusedLocal
     def __init__(
@@ -291,6 +290,10 @@ class Lattice(list):
             rg = get_uint32_index(self, key, endpoint=False)
             for i in reversed(rg):
                 super().__delitem__(i)
+
+    def __getstate__(self):
+        # Exclude _cdata and other private attributes from pickling and copying
+        return {k: v for k, v in vars(self).items() if k not in self._not_to_be_copied}
 
     def __repr__(self):
         ks = ", ".join(f"{k}={v!r}" for k, v in self.attrs.items())
@@ -635,9 +638,9 @@ class Lattice(list):
             elem_filter:    Element filter
             *args:          Arguments provided to *elem_filter*
         """
-        for key in self._std_attributes:
-            with contextlib.suppress(AttributeError):
-                params.setdefault(key, getattr(self, key))
+        for k, v in vars(self).items():
+            if k not in self._not_to_be_copied:
+                params.setdefault(k, v)
         return elem_filter(params, *args)
 
     @property
@@ -755,12 +758,6 @@ class Lattice(list):
     def particle(self, particle: str | Particle):
         if isinstance(particle, str):
             particle = Particle(particle)
-        if particle.rest_energy != 0.0:
-            msg = (
-                "AT tracking still assumes beta==1\n"
-                "Make sure your particle is ultra-relativistic"
-            )
-            warnings.warn(AtWarning(msg), stacklevel=2)
         self._particle = particle
 
     def set_wake_turnhistory(self):
@@ -927,7 +924,8 @@ class Lattice(list):
         rest_energy = self.particle.rest_energy
         if rest_energy == 0.0:
             rest_energy = e_mass
-        return math.sqrt(self.energy**2 - rest_energy**2) / clight
+        pc = math.sqrt(self.energy**2 - rest_energy**2)
+        return pc / clight / abs(self.particle.charge)
 
     @property
     def is_6d(self) -> bool:

@@ -9,14 +9,15 @@ struct elem;
 
 struct parameters
 {
-  int nturn;
-  int num_turns;
+  unsigned long long nturn;
+  unsigned long long num_turns;
   double RingLength;
   double T0;
   double s_coord;
   double energy;
   double rest_energy;
   double charge;
+  double invbetagamma2;
   double beam_current;
   int nbunch;
   double *bunch_spos;

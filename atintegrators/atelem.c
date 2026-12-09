@@ -74,7 +74,7 @@ typedef mxArray atElem;
 #define atPrintf(...) mexPrintf(__VA_ARGS__)
 #include "ringproperties.c"
 
-double atEnergy(double ringenergy, double elemenergy)
+static double atEnergy(double ringenergy, double elemenergy)
 {
     if (ringenergy > 0.0)
         return ringenergy;
@@ -229,7 +229,7 @@ typedef PyObject atElem;
 
 static int array_imported = 0;
 
-double atEnergy(double ringenergy, double elemenergy)
+static double atEnergy(double ringenergy, double elemenergy)
 {
     if (ringenergy > 0.0)
         return ringenergy;
@@ -283,31 +283,29 @@ static double atGetOptionalDouble(const PyObject *element, const char *name, dou
     return d;
 }
 
-void atCheckArrayDims(const PyObject *element, char *name, int ndim, int *dims)
+static void atCheckArrayDims(const PyObject *element, char *name, int ndim, int *dims)
 {
-    char errmessage[60];
+    char errmessage[120];
     PyArrayObject *array = (PyArrayObject *) PyObject_GetAttrString((PyObject *)element, name);
     if (!array_imported) {
         init_numpy();
         array_imported = 1;
     }
-    Py_DECREF(array);
     if (array == NULL) {
-        snprintf(errmessage, 60, "The required attribute %s is missing.", name);
+        snprintf(errmessage, 120, "The required attribute %s is missing.", name);
         PyErr_SetString(PyExc_RuntimeError, errmessage);
     }
-    int ndima, i;
-    npy_intp *dimsa;
-    ndima = PyArray_NDIM(array);
-    dimsa = PyArray_SHAPE(array);
+    int ndima = PyArray_NDIM(array);
+    npy_intp *dimsa = PyArray_SHAPE(array);
+    Py_DECREF(array);
 
     if (ndima != ndim) {
-        snprintf(errmessage, 60, "The attribute %s should have %d dimensions instead of %d.", name, ndim, ndima);
+        snprintf(errmessage, 120, "The attribute %s should have %d dimensions instead of %d.", name, ndim, ndima);
         PyErr_SetString(PyExc_RuntimeError, errmessage);
     }
-    for(i=0; i<ndim;i++){
+    for (int i=0; i<ndim; i++) {
         if (dims[i] != dimsa[i]) {
-            snprintf(errmessage, 60, "The attribute %s dimension %d has the wrong size", name, i);
+            snprintf(errmessage, 120, "The attribute %s dimension %d has the wrong size: %d/%d.", name, i, dimsa[i], dims[i]);
             PyErr_SetString(PyExc_RuntimeError, errmessage);
         }
     }
@@ -316,7 +314,7 @@ void atCheckArrayDims(const PyObject *element, char *name, int ndim, int *dims)
 
 static void *atGetArrayData(PyArrayObject *array, char *name, int atype, int *msz, int *nsz)
 {
-    char errmessage[60];
+    char errmessage[120];
     int ndims;
     npy_intp *dims;
     if (!array_imported) {
@@ -325,17 +323,17 @@ static void *atGetArrayData(PyArrayObject *array, char *name, int atype, int *ms
     }
     Py_DECREF(array);
     if (!PyArray_Check(array)) {
-        snprintf(errmessage, 60, "The attribute %s is not an array.", name);
+        snprintf(errmessage, 120, "The attribute %s is not an array.", name);
         PyErr_SetString(PyExc_RuntimeError, errmessage);
         return NULL;
     }
     if (PyArray_TYPE(array) != atype) {
-        snprintf(errmessage, 60, "The attribute %s is not a double/long array.", name);
+        snprintf(errmessage, 120, "The attribute %s is not a double/long array.", name);
         PyErr_SetString(PyExc_RuntimeError, errmessage);
         return NULL;
     }
     if ((PyArray_FLAGS(array) & NPY_ARRAY_FARRAY_RO) != NPY_ARRAY_FARRAY_RO) {
-        snprintf(errmessage, 60, "The attribute %s is not Fortran-aligned.", name);
+        snprintf(errmessage, 120, "The attribute %s is not Fortran-aligned.", name);
         PyErr_SetString(PyExc_RuntimeError, errmessage);
         return NULL;
     }
@@ -430,13 +428,22 @@ static long *atGetOptionalLongArray(const PyObject *element, char *name)
 #define C_LINK
 #endif
 
-double atGamma(double ringenergy, double elemenergy, double rest_energy)
+static double atGamma(double ringenergy, double elemenergy, double rest_energy)
 {
     double energy = atEnergy(ringenergy, elemenergy);
     if (rest_energy == 0.0)
         return 1.0E-9 * energy / __E0;
     else
         return energy / rest_energy;
+}
+
+static double atMassRatio(double rest_energy)
+/* electron mass / particle mass, 1 for ultra-relativistic particles */
+{
+    if (rest_energy == 0.0)
+        return 1.0;
+    else
+        return 1.0E9 * __E0 / rest_energy;
 }
 
 C_LINK ExportMode struct elem *trackFunction(const atElem *ElemData, struct elem *Elem, double *r_in,
