@@ -405,32 +405,19 @@ static double bs_invfunc(double y, double lo, double hi, double delta)
 }
 
 static int bs_table(double y)
+/* Index of the first table entry with t[ip][1] >= y (lower bound).
+   Branchless binary search: the comparison is compiled into a conditional
+   move, avoiding the branch mispredictions of a classical bisection */
 {
-    int hi, lo, x;
-    int ip;
+    const double (*base)[2] = t;
+    int n = nt;
 
-    lo = 0;
-    hi = nt + 1;
-
-    do {
-        x = (int)floor((lo + hi) / 2);
-        if (t[x][1] < y) {
-            lo = (int)floor(x + 1);
-        } else if (t[x][1] > y) {
-            hi = (int)floor(x);
-        } else {
-            ip = (int)floor(x);
-            return ip;
-        };
-    } while (lo < hi);
-
-    if ((t[hi][1] - y) < (y - t[lo][1])) {
-        ip = hi;
-        return ip;
-    } else {
-        ip = lo;
-        return ip;
+    while (n > 1) {
+        int half = n / 2;
+        base = (base[half][1] < y) ? base + half : base;
+        n -= half;
     }
+    return (int)(base - t) + ((*base)[1] < y);
 }
 
 static double interpolate(int ip, double p)

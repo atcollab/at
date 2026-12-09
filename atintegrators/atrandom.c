@@ -94,7 +94,8 @@ static void pcg32_srandom(uint64_t seed, uint64_t seq)
 static double atrandd_r(pcg32_random_t* rng)
 /* Uniform [0, 1) distribution */
 {
-    return ldexp(pcg32_random_r(rng), -32);
+    /* Exact multiplication by 2^-32, faster than ldexp */
+    return pcg32_random_r(rng) * (1.0 / 4294967296.0);
 }
 
 static double atrandn_r(pcg32_random_t* rng, double mean, double stdDev)
