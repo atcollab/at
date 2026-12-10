@@ -18,7 +18,7 @@ __all__ = [
     "get_bunch_length_espread",
     "get_lifetime",
     "get_scattering_rate",
-    "get_polarisation_scattering_rate",
+    "get_polarization_scattering_rate",
 ]
 
 
@@ -314,7 +314,7 @@ def _init_ma_rp(
         warnings.warn(AtWarning(zerolength_warning))
         assert (
             len(refpts[mask]) > 2
-        ), "After removing zero-length elements: len(refpts)<2"
+        ), "After removing zero-length elements: len(refpts)<=2"
 
     refpts = refpts[mask]
     if offset is not None:
@@ -344,10 +344,14 @@ def _init_ma_rp(
     return ma, rp
 
 
-def _check_polarization(method, polarization):
+def _check_method(method):
     if not isinstance(method, TouschekMethod):
         raise TypeError("method must be a TouschekMethod")
-    if not isinstance(polarization, Real):
+
+
+def _check_polarization(method, polarization):
+    _check_method(method)
+    if isinstance(polarization, bool) or not isinstance(polarization, Real):
         raise TypeError("polarization must be a real scalar degree.")
     if not 0.0 <= polarization <= 1.0:
         raise ValueError("polarization must be finite and between 0 and 1")
@@ -441,9 +445,9 @@ def get_lifetime(
          nonrelativistic collisions in the center-of-mass frame. The
          inverse lifetime is :math:`1/\tau(P) = \langle C\rangle +
          \langle F\rangle P^2`, with length-weighted averages
-         :math:`\langle\cdot\rangle`. The rates :math:`C` and :math:`F` are
-         given by :py:func:`get_scattering_rate` and
-         :py:func:`get_polarisation_scattering_rate`.
+         :math:`\langle\cdot\rangle`. The rate :math:`C` is given by
+         :py:func:`get_scattering_rate` and the term :math:`\langle F\rangle P^2`
+         by :py:func:`get_polarization_scattering_rate`.
 
     .. [1] A. Piwinski, "The Touschek Effect in Strong Focusing Storage
        Rings", arXiv:physics/9903034 (1999).
@@ -513,7 +517,7 @@ def get_scattering_rate(
     Computes the polarization-independent Touschek scattering rate with the
     Piwinski formula (``method=TouschekMethod.PIWINSKI``, default) or the
     :math:`C` rate of Fu et al. (``method=TouschekMethod.FU``). For the
-    polarization dependence use :py:func:`get_polarisation_scattering_rate`.
+    polarization dependence use :py:func:`get_polarization_scattering_rate`.
 
     args:
         ring:            ring use for tracking
@@ -555,6 +559,7 @@ def get_scattering_rate(
         refpts: refpts used for momentum aperture calculation
                 (len(refpts), ) array
     """
+    _check_method(method)
     interpolate = kwargs.pop("interpolate", True)
     epsabs = kwargs.pop("epsabs", 1.0e-16)
     epsrel = kwargs.pop("epsrel", 1.0e-12)
@@ -587,7 +592,7 @@ def get_scattering_rate(
     return scattering_rate, ma, rp
 
 
-def get_polarisation_scattering_rate(
+def get_polarization_scattering_rate(
     ring,
     emity,
     bunch_curr,
@@ -601,12 +606,15 @@ def get_polarisation_scattering_rate(
     polarization=0.0,
     **kwargs,
 ):
-    r"""Touschek scattering rate of Fu et al. [2]_ at a given polarization
+    r"""Polarization term of the Touschek scattering rate of Fu et al.
 
-    Returns :math:`\langle C\rangle + \langle F\rangle P^2` expressed in
-    event/seconds at each ``refpts``, averaged over the two planes. Only
-    ``TouschekMethod.FU`` has a polarization dependence. Arguments are as in
-    :py:func:`get_scattering_rate`, plus:
+    Returns :math:`\langle F\rangle P^2` expressed in event/seconds at each
+    ``refpts``, averaged over the two planes, where :math:`F` is the
+    coefficient of :math:`P^2` in :math:`C + FP^2`, see
+    :py:func:`get_lifetime`. Fu et al., Phys. Rev. Accel. Beams 27, 124401
+    (2024), https://doi.org/10.1103/PhysRevAccelBeams.27.124401.
+    Arguments are as in :py:func:`get_scattering_rate`, with the
+    ``TouschekMethod.FU`` formula always used, plus:
 
         polarization:    beam polarization degree between 0 and 1, default 0.
 
@@ -629,7 +637,7 @@ def get_polarisation_scattering_rate(
         check_zero=False,
         **kwargs,
     )
-    val_c, val_f = _get_vals(
+    _, val_f = _get_vals(
         ring,
         rp,
         ma,
@@ -640,18 +648,21 @@ def get_polarisation_scattering_rate(
         sigp=sigp,
         zn=zn,
         method=TouschekMethod.FU,
-        compute_f=polarization > 0.0,
+        compute_f=True,
         epsabs=epsabs,
         epsrel=epsrel,
     )
-    rate = np.mean(val_c, axis=0)
-    if val_f is not None:
-        rate = rate + np.mean(val_f, axis=0) * polarization**2
-    scattering_rate = rate * bunch_curr / ring.revolution_frequency / qe
+    scattering_rate = (
+        np.mean(val_f, axis=0)
+        * polarization**2
+        * bunch_curr
+        / ring.revolution_frequency
+        / qe
+    )
     return scattering_rate, ma, rp
 
 
 Lattice.get_bunch_length_espread = get_bunch_length_espread
 Lattice.get_lifetime = get_lifetime
 Lattice.get_scattering_rate = get_scattering_rate
-Lattice.get_polarisation_scattering_rate = get_polarisation_scattering_rate
+Lattice.get_polarization_scattering_rate = get_polarization_scattering_rate
