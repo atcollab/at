@@ -645,7 +645,7 @@ class ResponseMatrix(_SvdSolver):
 
         Keyword Args:
             dp (float):     Momentum deviation. Defaults to :py:obj:`None`
-            dct (float):    Path lengthening. Defaults to :py:obj:`None`
+            dct (float):    Change of ct per turn [m]. Defaults to :py:obj:`None`
             df (float):     Deviation from the nominal RF frequency.
               Defaults to :py:obj:`None`
             r_in (Orbit):   Initial trajectory, used for
@@ -1132,7 +1132,7 @@ class OrbitResponseMatrix(ResponseMatrix):
 
         Keyword Args:
             dp (float):     Momentum deviation. Defaults to :py:obj:`None`
-            dct (float):    Path lengthening. Defaults to :py:obj:`None`
+            dct (float):    Change of ct per turn [m]. Defaults to :py:obj:`None`
             df (float):     Deviation from the nominal RF frequency.
               Defaults to :py:obj:`None`
 
@@ -1317,7 +1317,7 @@ class TrajectoryResponseMatrix(ResponseMatrix):
 
         Keyword Args:
             dp (float):     Momentum deviation. Defaults to :py:obj:`None`
-            dct (float):    Path lengthening. Defaults to :py:obj:`None`
+            dct (float):    Change of ct per turn [m]. Defaults to :py:obj:`None`
             df (float):     Deviation from the nominal RF frequency.
               Defaults to :py:obj:`None`
 

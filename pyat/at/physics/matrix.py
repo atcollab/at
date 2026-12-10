@@ -47,7 +47,7 @@ def find_m44(
         ring:           Lattice description (radiation must be OFF)
         dp:             Momentum deviation.
         refpts:         Observation points
-        dct:            Path lengthening.
+        dct:            Change of ct per turn [m].
         df:             Deviation of RF frequency.
         orbit:          Avoids looking for initial the closed orbit if it is
           already known ((6,) array).

@@ -172,8 +172,8 @@ def find_orbit4(ring: Lattice, dp: float = None, refpts: Refpts = None, *,
         dp:             Momentum deviation. Defaults to 0
         refpts:         Observation points.
           See ":ref:`Selecting elements in a lattice <refpts>`"
-        dct:            Path lengthening. If specified, *dp* is ignored and
-          the off-momentum is deduced from the path lengthening.
+        dct:            Change of ct per turn [m]. If specified, *dp* is ignored and
+          the off-momentum is deduced from *dct*.
         df:             Deviation from the nominal RF frequency. If specified,
           *dp* is ignored and the off-momentum is deduced from the frequency
           deviation.
@@ -262,7 +262,7 @@ def find_sync_orbit(ring: Lattice, dct: float = None, refpts: Refpts = None, *,
     Parameters:
         ring:           Lattice description (:py:attr:`~.Lattice.is_6d` must be
           :py:obj:`False`)
-        dct:            Path lengthening.
+        dct:            Change of ct per turn [m].
         refpts:         Observation points.
           See ":ref:`Selecting elements in a lattice <refpts>`"
         dp:             Momentum deviation. Defaults to :py:obj:`None`
@@ -496,7 +496,7 @@ def find_orbit(ring, refpts: Refpts = None, **kwargs):
           orbit if it is already known. :py:func:`find_orbit` propagates it
           to the specified *refpts*.
         dp (float):             Momentum deviation. Defaults to :py:obj:`None`
-        dct (float):            Path lengthening. Defaults to :py:obj:`None`
+        dct (float):            Change of ct per turn [m]. Defaults to :py:obj:`None`
         df (float):             Deviation from the nominal RF frequency.
           Defaults to :py:obj:`None`
         guess (Orbit):          (6,) initial value for the closed orbit.

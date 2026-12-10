@@ -31,8 +31,8 @@ The 6-d coordinate vector :math:`\vec Z` is:
 
 :math:`\delta` is the relative momentum deviation.
 
-AT works with relative path lengths: the 6\ :sup:`th` coordinate :math:`\beta c\tau`
-represents the path lengthening with respect to the reference particle. :math:`\tau = t - \dfrac{s}{\beta_0 c}`
+The 6\ :sup:`th` coordinate :math:`\beta c\tau` is the time lag expressed as a length. For
+ultra-relativistic particles it is the path lengthening with respect to the reference particle. :math:`\tau = t - \dfrac{s}{\beta_0 c}`
 is the delay with respect to the reference particle: the particle is late for
 :math:`\tau > 0`.
 

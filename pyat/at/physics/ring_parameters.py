@@ -71,7 +71,7 @@ def radiation_parameters(
 
     Keyword Args:
         dp:                     Momentum deviation.
-        dct (float):            Path lengthening. Defaults to :py:obj:`None`
+        dct (float):            Change of ct per turn [m]. Defaults to :py:obj:`None`
         df (float):             Deviation of RF frequency. Defaults to
           :py:obj:`None`
         method (Callable):  Method for linear optics:

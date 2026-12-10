@@ -24,6 +24,7 @@
 
 #include "atelem.c"
 #include "atlalib.c"
+#include "atvelocity.h"
 #include "wigrad.c"
 
 struct elem {
@@ -136,7 +137,7 @@ static void wigglerB(struct gwig *pWig, double* orbit_in, double L, double *bdif
     irho3 = B2/(Brho*Brho)*sqrt(B2)/Brho;
 
 	DLDS = 1.0/sqrt(1.0 - kx*kx - ky*ky);
-	BB = DIF_CONST * pWig->charge_abs * pWig->charge_abs * pow(__E0 / pWig->rest_energy, 2) * pow(gamma0, 5) * irho3 * DLDS * L;
+	BB = DIF_CONST * pWig->charge_abs * pWig->charge_abs * pow(__E0 / pWig->rest_energy, 2) * pow(gamma0, 5) / (1.0 + pWig->invbetagamma2) * irho3 * DLDS * L;
 
 	/* When a 6-by-6 matrix is represented in MATLAB as one-dimentional
 	   array containing 36 elements arranged column-by-column,
@@ -162,7 +163,7 @@ static void wigglerB(struct gwig *pWig, double* orbit_in, double L, double *bdif
     ATaddmm(B66, bdiff);
 }
 
-void GWigSymplecticRadPass(double *orbit_in, double gamma, double mass_ratio, double charge, double le, double Lw,
+void GWigSymplecticRadPass(double *orbit_in, double gamma, double mass_ratio, double charge, double invbetagamma2, double le, double Lw,
             double Bmax, int Nstep, int Nmeth, int NHharm, int NVharm,
             double *By, double *Bx, double *T1, double *T2,
             double *R1, double *R2, int num_particles, double *bdiff)
@@ -175,7 +176,7 @@ void GWigSymplecticRadPass(double *orbit_in, double gamma, double mass_ratio, do
     double dl0 = SL*KICK2;
 	int Niter = Nstep*(le/Lw);
 
-    GWigInit2(&pWig, gamma, mass_ratio, charge, le, Lw, Bmax, Nstep, Nmeth, NHharm, NVharm,0,0,By,Bx,T1,T2,R1,R2);
+    GWigInit2(&pWig, gamma, mass_ratio, charge, invbetagamma2, le, Lw, Bmax, Nstep, Nmeth, NHharm, NVharm,0,0,By,Bx,T1,T2,R1,R2);
 
     for (int c = 0; c<num_particles; c++) { /* Loop over particles */
         double *r6 = orbit_in + c*6;
@@ -293,7 +294,8 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     }
     gamma = atGamma(Param->energy, Elem->Energy, Param->rest_energy); check_error();
 
-    GWigSymplecticRadPass(r_in, gamma, atMassRatio(Param->rest_energy), Param->charge, Elem->Length, Elem->Lw, Elem->Bmax,
+    GWigSymplecticRadPass(r_in, gamma, atMassRatio(Param->rest_energy), Param->charge,
+            atInvBetaGamma2(Elem->Energy, Param->rest_energy), Elem->Length, Elem->Lw, Elem->Bmax,
             Elem->Nstep, Elem->Nmeth, Elem->NHharm, Elem->NVharm,
             Elem->By, Elem->Bx, Elem->T1, Elem->T2, Elem->R1, Elem->R2,
             num_particles, bdiff);
@@ -348,7 +350,7 @@ void mexFunction(       int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs
         Gamma = atGamma(Energy, Energy, rest_energy);
         r_in = mxGetDoubles(plhs[0]);
 
-        GWigSymplecticRadPass(r_in, Gamma, atMassRatio(rest_energy), charge, Ltot, Lw, Bmax, Nstep, Nmeth,
+        GWigSymplecticRadPass(r_in, Gamma, atMassRatio(rest_energy), charge, atInvBetaGamma2(Energy, rest_energy), Ltot, Lw, Bmax, Nstep, Nmeth,
             NHharm, NVharm, By, Bx, T1, T2, R1, R2, num_particles, NULL);
     }
     else if (nrhs == 0) {

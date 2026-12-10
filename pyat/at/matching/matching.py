@@ -358,8 +358,8 @@ class LinoptConstraints(ElementConstraints):
 
     Keyword Args:
         dp (float):   Momentum deviation.
-        dct (float):  Path lengthening. If specified, ``dp`` is
-          ignored and the off-momentum is deduced from the path lengthening.
+        dct (float):  Change of ct per turn [m]. If specified, ``dp`` is
+          ignored and the off-momentum is deduced from ``dct``.
         orbit (Optional[Orbit]): Avoids looking for the closed orbit if is
           already known ((6,) array)
         twiss_in:   Initial twiss parameters for transfer line optics.
@@ -512,8 +512,8 @@ class OrbitConstraints(ElementConstraints):
 
     Keyword Args:
         dp (float):   Momentum deviation.
-        dct (float):  Path lengthening. If specified, ``dp`` is
-          ignored and the off-momentum is deduced from the path lengthening.
+        dct (float):  Change of ct per turn [m]. If specified, ``dp`` is
+          ignored and the off-momentum is deduced from ``dct``.
         orbit (Optional[Orbit]): Avoids looking for the closed orbit if is
           already known ((6,) array)
 

@@ -134,8 +134,8 @@ static void GWigRadiationKicks(struct gwig *pWig, double *X, double *Bxy, double
   /* 1/rho^2 */
   irho2 = B2/(H*H);
 
-  /* (1+delta)^2 */
-  dFactor = ((1+X[4])*(1+X[4]));
+  /* (1+delta)^2 + 1/(beta0*gamma0)^2 */
+  dFactor = ((1+X[4])*(1+X[4])) + pWig->invbetagamma2;
 
   /* Classical radiation loss */
     dDelta = -(pWig->srCoef)*dFactor*irho2*dl;

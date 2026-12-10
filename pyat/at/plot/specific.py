@@ -41,8 +41,8 @@ def plot_beta(ring: Lattice, **kwargs):
 
     Keyword Args:
         dp (float):         Momentum deviation.
-        dct (float):        Path lengthening. If specified, ``dp`` is
-          ignored and the off-momentum is deduced from the path lengthening.
+        dct (float):        Change of ct per turn [m]. If specified, ``dp`` is
+          ignored and the off-momentum is deduced from ``dct``.
         orbit (Orbit):      Avoids looking for the closed orbit if is
           already known ((6,) array)
         method (Callable):  Method for linear optics (see
@@ -165,8 +165,8 @@ def plot_linear(ring: Lattice, *keys, **kwargs):
         right:              Right axis (optional). See ``left``
         title (str):        Plot title, defaults to "Linear optics"
         dp (float):         Momentum deviation.
-        dct (float):        Path lengthening. If specified, ``dp`` is
-          ignored and the off-momentum is deduced from the path lengthening.
+        dct (float):        Change of ct per turn [m]. If specified, ``dp`` is
+          ignored and the off-momentum is deduced from ``dct``.
         orbit (Orbit):      Avoids looking for the closed orbit if is
           already known ((6,) array)
         method (Callable):  Method for linear optics (see

@@ -169,7 +169,8 @@ def ring_match(
 
     Keyword Args:
         dp (float | None):  Momentum deviation. Default taken from the ObservableList,
-        dct (float | None): Path lengthening. Default taken from the ObservableList,
+        dct (float | None): Change of ct per turn [m]. Default taken from the
+          ObservableList,
         df (float | None):  Deviation from the nominal RF frequency. Default taken from
           the ObservableList,
         orbit (Orbit | None):  Initial orbit. Avoids looking for the closed orbit if
