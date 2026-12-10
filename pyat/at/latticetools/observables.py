@@ -620,7 +620,7 @@ class RingObservable(Observable):
 
         * **ring** –    Lattice description,
         * **dp** –      Momentum deviation. Defaults to :py:obj:`None`,
-        * **dct** –     Path lengthening. Defaults to :py:obj:`None`,
+        * **dct** –     Change of ct per turn [m]. Defaults to :py:obj:`None`,
         * **df** –      Deviation from the nominal RF frequency.
           Defaults to :py:obj:`None`,
 
@@ -882,7 +882,7 @@ class OrbitObservable(ElementObservable):
 
         * **ring** –    Lattice description,
         * **dp** –      Momentum deviation. Defaults to :py:obj:`None`,
-        * **dct** –     Path lengthening. Defaults to :py:obj:`None`,
+        * **dct** –     Change of ct per turn [m]. Defaults to :py:obj:`None`,
         * **df** –      Deviation from the nominal RF frequency.
           Defaults to :py:obj:`None`,
 
@@ -965,7 +965,7 @@ class MatrixObservable(ElementObservable):
 
         * **ring** –    Lattice description,
         * **dp** –      Momentum deviation. Defaults to :py:obj:`None`,
-        * **dct** –     Path lengthening. Defaults to :py:obj:`None`,
+        * **dct** –     Change of ct per turn [m]. Defaults to :py:obj:`None`,
         * **df** –      Deviation from the nominal RF frequency.
           Defaults to :py:obj:`None`,
         * **orbit** –   Initial orbit. Avoids looking for the closed orbit if it is
@@ -1049,7 +1049,7 @@ class _GlobalOpticsObservable(Observable):
 
         * **ring** –    Lattice description,
         * **dp** –      Momentum deviation. Defaults to :py:obj:`None`,
-        * **dct** –     Path lengthening. Defaults to :py:obj:`None`,
+        * **dct** –     Change of ct per turn [m]. Defaults to :py:obj:`None`,
         * **df** –      Deviation from the nominal RF frequency.
           Defaults to :py:obj:`None`,
         * **orbit** –   Initial orbit. Avoids looking for the closed orbit if it is
@@ -1208,7 +1208,7 @@ class LocalOpticsObservable(ElementObservable):
 
         * **ring** –    Lattice description,
         * **dp** –      Momentum deviation. Defaults to :py:obj:`None`,
-        * **dct** –     Path lengthening. Defaults to :py:obj:`None`,
+        * **dct** –     Change of ct per turn [m]. Defaults to :py:obj:`None`,
         * **df** –      Deviation from the nominal RF frequency.
           Defaults to :py:obj:`None`,
         * **orbit** –   Initial orbit. Avoids looking for the closed orbit if it is
@@ -1438,7 +1438,7 @@ class TrajectoryObservable(ElementObservable):
         "y": (r"$y_{{{plane}}}$", "position [m]", lambda x: x),
         "py": (r"$p_{{y{plane}}}$", "transverse momentum", lambda x: x),
         "dp": (r"$\delta_{{{plane}}}$", "off-momentum", lambda x: x),
-        "ct": (r"$\beta c \tau_{{{plane}}}$", "path lengthening [m]", lambda x: x),
+        "ct": (r"$\beta c \tau_{{{plane}}}$", "time lag [m]", lambda x: x),
     }
 
     def __init__(
@@ -1667,7 +1667,7 @@ def GlobalOpticsObservable(
 
     * **ring** –    Lattice description,
     * **dp** –      Momentum deviation. Defaults to :py:obj:`None`,
-    * **dct** –     Path lengthening. Defaults to :py:obj:`None`,
+    * **dct** –     Change of ct per turn [m]. Defaults to :py:obj:`None`,
     * **df** –      Deviation from the nominal RF frequency.
       Defaults to :py:obj:`None`,
     * **orbit** –   Initial orbit. Avoids looking for the closed orbit if it is

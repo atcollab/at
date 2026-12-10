@@ -9,6 +9,7 @@ import numpy as np
 from ..lattice import AxisDef, plane_, axis_
 from ..lattice import Refpts
 from .observables import ElementObservable, Need
+
 # noinspection PyProtectedMember
 from .observables import _all_rows, _record_access, _fun_access, _subscript
 
@@ -99,7 +100,7 @@ class LocalEmittanceObservable(ElementObservable):
 
         * **ring**:     Lattice description,
         * **dp**:     Momentum deviation. Defaults to :py:obj:`None`,
-        * **dct**:    Path lengthening. Defaults to :py:obj:`None`,
+        * **dct**:    Change of ct per turn [m]. Defaults to :py:obj:`None`,
         * **df**:     Deviation from the nominal RF frequency.
           Defaults to :py:obj:`None`,
         * **orbit**:   Initial orbit. Avoids looking for the closed orbit if it is

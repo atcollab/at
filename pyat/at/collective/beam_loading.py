@@ -143,7 +143,7 @@ def remove_beamloading(ring, cavpts: Refpts = None, copy: bool | None = False):
         if not isinstance(bl, BeamLoadingElement):
             raise TypeError("Cannot remove beam loading: " + "not a BeamLoadingElement")
         family_name = bl.FamName.replace("_BL", "")
-        harm = np.round(bl.Frequency * ring.circumference / clight)
+        harm = np.round(bl.Frequency * ring.circumference / (ring.beta * clight))
         new_elems.append(
             RFCavity(
                 family_name,
@@ -322,7 +322,7 @@ class BeamLoadingElement(RFCavity, Collective):
         self.Qfactor_unloaded = qfactor
 
         # Initialise wake computation parameters
-        self._wakefact = -ring.circumference / (clight * ring.energy * ring.beta**3)
+        self._wakefact = -ring.circumference / (clight * ring.energy * ring.beta)
         self._nslice = kwargs.pop("Nslice", 101)
         self._nturns = kwargs.pop("Nturns", 1)
         self._turnhistory = None  # Defined here to avoid warning
@@ -424,7 +424,15 @@ class BeamLoadingElement(RFCavity, Collective):
 
         # phis must be defined in such a way that the beam loading compensation
         # works for any value of TimeLag.
-        self._phis = 2 * np.pi * self.Frequency * (-self._ts - self.TimeLag) / clight
+        self._phis = (
+            2
+            * np.pi
+            * self.Frequency
+            * (-self._ts - self.TimeLag)
+            / (self._beta * clight)
+        )
+        if ring.particle.charge > 0.0:
+            self._phis += np.pi
 
         # The below is needed because atan2 returns phases between -pi and pi
         # this prevents a setpoint being provided that is impossible

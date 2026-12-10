@@ -40,7 +40,7 @@ Frequency
 : Cavity frequency
 
 TimeLag
-: Time lag expressed as path lengthening: {math}`\beta c \tau`.
+: Time lag expressed as a length: {math}`\beta_0 c \tau`.
 
 PhaseLag
 : Phase lag in radians. `TimeLag` and `PhaseLag` are accumulated as:

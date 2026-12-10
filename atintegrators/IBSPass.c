@@ -18,6 +18,8 @@
  *
  * IBS is not defined for a bunch with zero emittance or spread in a plane:
  * such a bunch receives no kick and its growth rates are set to NaN.
+ * A negative growth rate is clipped to zero if the growth time exceeds
+ * 1e6 turns, otherwise it raises an error.
  */
 
 #include "atelem.c"
@@ -30,6 +32,7 @@
 #endif
 
 #define NMOMENTS 28            /* Moments per bunch: count, 6 means, 21 products */
+#define IBS_NEGATIVE_RATE_TOL 1.0e-6
 
 struct elem
 {
@@ -200,6 +203,11 @@ ExportMode struct elem *trackFunction(const atElem *ElemData, struct elem *Elem,
         Elem->rates = rates;
     }
     IBSPass(r_in, num_particles, Elem, Param);
+    for (int i = 0; i < 3*Param->nbunch; i++) {
+        if (Elem->rates[i]*Param->T0 < -IBS_NEGATIVE_RATE_TOL) {
+            atError("Tracking with negative IBS growth rate not yet implemented"); check_error();
+        }
+    }
     return Elem;
 }
 
