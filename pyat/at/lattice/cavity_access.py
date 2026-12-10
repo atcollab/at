@@ -16,15 +16,15 @@ from .lattice_object import Lattice
 from .utils import make_copy, Refpts
 
 __all__ = [
+    "Frf",
     "frequency_control",
     "get_rf_frequency",
-    "set_rf_frequency",
-    "get_rf_voltage",
-    "set_rf_voltage",
     "get_rf_timelag",
-    "set_rf_timelag",
+    "get_rf_voltage",
     "set_cavity",
-    "Frf",
+    "set_rf_frequency",
+    "set_rf_timelag",
+    "set_rf_voltage",
 ]
 
 

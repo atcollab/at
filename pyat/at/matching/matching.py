@@ -6,22 +6,29 @@ Classes for matching variables and constraints (obsolete)
 :doc:`observables <at.latticetools.observables>`,
 :doc:`matching <at.latticetools.matching>`.
 """
+
 from __future__ import annotations
 from itertools import chain
 import numpy as np
 from collections.abc import Sequence, Callable
-from typing import Optional, Union
 from scipy.optimize import least_squares
 from itertools import repeat
 from at.lattice import Lattice, Refpts, bool_refpts
 from at.physics import get_optics, ohmi_envelope, find_orbit
 
-__all__ = ['Variable', 'ElementVariable', 'Constraints', 'ElementConstraints',
-           'LinoptConstraints', 'OrbitConstraints', 'EnvelopeConstraints',
-           'match']
+__all__ = [
+    "Constraints",
+    "ElementConstraints",
+    "ElementVariable",
+    "EnvelopeConstraints",
+    "LinoptConstraints",
+    "OrbitConstraints",
+    "Variable",
+    "match",
+]
 
 
-class Variable(object):
+class Variable:
     """A :py:class:`Variable` is a scalar value acting on a lattice through the
     user-defined functions setfun and getfun
 
@@ -50,10 +57,16 @@ class Variable(object):
         **fun_kwargs:   Keyword arguments transmitted to ``setfun``and
           ``getfun`` functions
     """
-    def __init__(self, setfun: Callable, getfun: Callable,
-                 name: str = '',
-                 bounds: tuple[float, float] = (-np.inf, np.inf),
-                 fun_args: tuple = (), **fun_kwargs):
+
+    def __init__(
+        self,
+        setfun: Callable,
+        getfun: Callable,
+        name: str = "",
+        bounds: tuple[float, float] = (-np.inf, np.inf),
+        fun_args: tuple = (),
+        **fun_kwargs,
+    ):
         self.setfun = setfun
         self.getfun = getfun
         self.name = name
@@ -72,13 +85,13 @@ class Variable(object):
 
     @staticmethod
     def header():
-        return '\n{:>12s}{:>13s}{:>16s}{:>16s}\n'.format(
-            'Name', 'Initial', 'Final ', 'Variation')
+        return "\n{:>12s}{:>13s}{:>16s}{:>16s}\n".format(
+            "Name", "Initial", "Final ", "Variation"
+        )
 
     def status(self, ring: Lattice, vini=np.nan):
         vnow = self.get(ring)
-        return '{:>12s}{: 16e}{: 16e}{: 16e}'.format(
-            self.name, vini, vnow, (vnow - vini))
+        return f"{self.name:>12s}{vini: 16e}{vnow: 16e}{vnow - vini: 16e}"
 
 
 class ElementVariable(Variable):
@@ -98,10 +111,14 @@ class ElementVariable(Variable):
         bounds:     Lower and upper bounds of the variable value
     """
 
-    def __init__(self, refpts: Refpts, attname: str,
-                 index: Optional[int] = None,
-                 name: str = '',
-                 bounds: tuple[float, float] = (-np.inf, np.inf)):
+    def __init__(
+        self,
+        refpts: Refpts,
+        attname: str,
+        index: int | None = None,
+        name: str = "",
+        bounds: tuple[float, float] = (-np.inf, np.inf),
+    ):
         setf, getf = self._access(index)
 
         def setfun(ring, value):
@@ -109,12 +126,10 @@ class ElementVariable(Variable):
                 setf(elem, attname, value)
 
         def getfun(ring):
-            values = np.array([getf(elem, attname) for elem in
-                               ring.select(refpts)])
+            values = np.array([getf(elem, attname) for elem in ring.select(refpts)])
             return np.average(values)
 
-        super(ElementVariable, self).__init__(setfun, getfun, name=name,
-                                              bounds=bounds)
+        super(ElementVariable, self).__init__(setfun, getfun, name=name, bounds=bounds)
         self.refpts = refpts
 
     @staticmethod
@@ -124,15 +139,17 @@ class ElementVariable(Variable):
             setf = setattr
             getf = getattr
         else:
+
             def setf(elem, attrname, value):
                 getattr(elem, attrname)[index] = value
 
             def getf(elem, attrname):
                 return getattr(elem, attrname)[index]
+
         return setf, getf
 
 
-class Constraints(object):
+class Constraints:
     """Container for generic constraints:
 
     * a constraint is defined by a user-defined evaluation function,
@@ -166,6 +183,7 @@ class Constraints(object):
         >>> cnstrs.add(circ_fun, 850.0)
         >>> cnstrs.add(mcf_fun, 1.0e-4, weight=0.1)
     """
+
     def __init__(self, *args, **kwargs):
         self.name = []
         self.fun = []
@@ -173,12 +191,18 @@ class Constraints(object):
         self.weight = []
         self.lbound = []
         self.ubound = []
-        self.rad = kwargs.pop('rad', False)
+        self.rad = kwargs.pop("rad", False)
         self.args = args
         self.kwargs = kwargs
 
-    def add(self, fun: Callable, target, name: Optional[str] = None,
-            weight=1.0, bounds=(0.0, 0.0)):
+    def add(
+        self,
+        fun: Callable,
+        target,
+        name: str | None = None,
+        weight=1.0,
+        bounds=(0.0, 0.0),
+    ):
         """Add a target to the :py:class:`Constraints` container
 
         .. highlight:: python
@@ -205,7 +229,7 @@ class Constraints(object):
         The "target", "weight" and "bounds" input must be broadcastable to the
         shape of "value".
         """
-        if name is None:                # Generate the constraint name
+        if name is None:  # Generate the constraint name
             name = fun.__name__
         self.name.append(name)
         self.fun.append(fun)
@@ -223,43 +247,56 @@ class Constraints(object):
         """Return a flattened array of weighted residuals"""
 
         def res(value, target, weight, lbound, ubound):
-            diff = value - target   # broadcast here => at least 1 dimension
+            diff = value - target  # broadcast here => at least 1 dimension
             lb = diff + lbound
             ub = diff - ubound
-            lb[lb >= 0] = 0         # needs at least 1 dimension
+            lb[lb >= 0] = 0  # needs at least 1 dimension
             ub[ub <= 0] = 0
             return np.maximum(abs(lb), abs(ub)) / weight
 
-        return np.concatenate([res(v, t, w, lb, ib) for v, t, w, lb, ib
-                               in zip(self.values(ring), self.target,
-                                      self.weight, self.lbound,
-                                      self.ubound)], axis=None)
+        return np.concatenate(
+            [
+                res(v, t, w, lb, ib)
+                for v, t, w, lb, ib in zip(
+                    self.values(ring),
+                    self.target,
+                    self.weight,
+                    self.lbound,
+                    self.ubound,
+                )
+            ],
+            axis=None,
+        )
 
     @staticmethod
     def header():
         """Header for the display of constraint values and residuals"""
-        return '\n{:>12s}{:>13s}{:>16s}{:>16s}{:>16s}\n'.format(
-            'Name', 'Initial', 'Final ', 'Target', 'Residual')
+        return "\n{:>12s}{:>13s}{:>16s}{:>16s}{:>16s}\n".format(
+            "Name", "Initial", "Final ", "Target", "Residual"
+        )
 
     def status(self, ring: Lattice, initial=None):
         """Return a string giving the actual state of constraints"""
         if initial is None:
             initial = repeat(np.nan)
         strs = []
-        for name, ini, now, target in zip(self.name, initial,
-                                          self.values(ring), self.target):
+        for name, ini, now, target in zip(
+            self.name, initial, self.values(ring), self.target
+        ):
             now, target = np.broadcast_arrays(now, target)
-            for vi, vn, vt in zip(np.broadcast_to(ini, now.shape).flat,
-                                  now.flat,
-                                  np.broadcast_to(target, now.shape).flat):
-                strs.append('{:>12s}{: 16e}{: 16e}{: 16e}{: 16e}'.format(
-                    name, vi, vn, vt, vn - vt))
-        return '\n'.join(strs)
+            for vi, vn, vt in zip(
+                np.broadcast_to(ini, now.shape).flat,
+                now.flat,
+                np.broadcast_to(target, now.shape).flat,
+            ):
+                strs.append(f"{name:>12s}{vi: 16e}{vn: 16e}{vt: 16e}{vn - vt: 16e}")
+        return "\n".join(strs)
 
 
 class ElementConstraints(Constraints):
     """Base class for position-related constraints: handle the refpoints
     of each target"""
+
     def __init__(self, ring: Lattice, *args, **kwargs):
         self.nelems = len(ring)
         self.refs = []
@@ -270,11 +307,15 @@ class ElementConstraints(Constraints):
     def _arrayaccess(index):
         """Access to array elements"""
         if index is None:
+
             def getv(x):
                 return x
+
         else:
+
             def getv(x):
                 return x[index]
+
         return getv
 
     @staticmethod
@@ -284,16 +325,16 @@ class ElementConstraints(Constraints):
             getf = getattr
         else:
             if isinstance(index, tuple):
-                idx = (Ellipsis,)+index
+                idx = (Ellipsis,) + index
             else:
                 idx = (Ellipsis, index)
 
             def getf(lindata, attrname):
                 return getattr(lindata, attrname)[idx]
+
         return getf
 
-    def add(self, fun: Callable, target,
-            refpts: Optional[Refpts] = None, **kwargs):
+    def add(self, fun: Callable, target, refpts: Refpts | None = None, **kwargs):
         """Add a target to the :py:class:`ElementConstraints` container
 
         Parameters:
@@ -401,14 +442,21 @@ class LinoptConstraints(ElementConstraints):
         Add a H phase advance constraint, giving the desired locations:
 
         >>> cnstrs.add(mu_diff, 0.5, refpts=[sf0 sf1], index=0)
-        """
+    """
+
     def __init__(self, ring: Lattice, **kwargs):
         self.get_chrom = False
         super(LinoptConstraints, self).__init__(ring, **kwargs)
 
-    def add(self, param, target, refpts: Optional[Refpts] = None,
-            index: Optional[Union[int, slice]] = None,
-            name: Optional[str] = None, **kwargs):
+    def add(
+        self,
+        param,
+        target,
+        refpts: Refpts | None = None,
+        index: int | slice | None = None,
+        name: str | None = None,
+        **kwargs,
+    ):
         """Add a target to the LinoptConstraints container
 
         Parameters:
@@ -447,36 +495,41 @@ class LinoptConstraints(ElementConstraints):
         """
         getf = self._recordaccess(index)
         getv = self._arrayaccess(index)
-        use_integer = kwargs.pop('UseInteger', False)
-        norm_mu = {'mu': 1, 'mun': 2*np.pi}
+        use_integer = kwargs.pop("UseInteger", False)
+        norm_mu = {"mu": 1, "mun": 2 * np.pi}
 
-        if name is None:                # Generate the constraint name
+        if name is None:  # Generate the constraint name
             name = param.__name__ if callable(param) else param
             if index is not None:
-                name = '{}_{}'.format(name, index)
+                name = f"{name}_{index}"
 
         if callable(param):
+
             def fun(refdata, tune, chrom):
                 return getv(param(refdata, tune, chrom))
-            self.get_chrom = True       # fun may use dispersion or chroma
-        elif param == 'tunes':
+
+            self.get_chrom = True  # fun may use dispersion or chroma
+        elif param == "tunes":
             # noinspection PyUnusedLocal
             def fun(refdata, tune, chrom):
                 return getv(tune)
+
             refpts = []
-        elif param == 'chroms':
+        elif param == "chroms":
             # noinspection PyUnusedLocal
             def fun(refdata, tune, chrom):
                 return getv(chrom)
+
             refpts = []
-            self.get_chrom = True       # slower but necessary
-        elif param == 'mu' or param == 'mun':
+            self.get_chrom = True  # slower but necessary
+        elif param == "mu" or param == "mun":
             # noinspection PyUnusedLocal
             def fun(refdata, tune, chrom):
                 if use_integer:
-                    return getf(refdata, 'mu') / norm_mu[param]
+                    return getf(refdata, "mu") / norm_mu[param]
                 else:
-                    return (getf(refdata, 'mu') % (2*np.pi)) / norm_mu[param]
+                    return (getf(refdata, "mu") % (2 * np.pi)) / norm_mu[param]
+
             if use_integer:
                 self.refpts[:] = True  # necessary not to miss 2*pi jumps
             else:
@@ -486,15 +539,17 @@ class LinoptConstraints(ElementConstraints):
             def fun(refdata, tune, chrom):
                 return getf(refdata, param)
 
-        super(LinoptConstraints, self).add(fun, target, refpts, name=name,
-                                           **kwargs)
+        super(LinoptConstraints, self).add(fun, target, refpts, name=name, **kwargs)
 
     def compute(self, ring: Lattice, *args, **kwargs):
         """Optics computation before evaluation of all constraints"""
-        ld0, bd, ld = get_optics(ring, refpts=self.refpts,
-                                 get_chrom=self.get_chrom, **kwargs)
-        return (ld[ref[self.refpts]] for ref in self.refs), \
-               (bd.tune[:2], bd.chromaticity)
+        ld0, bd, ld = get_optics(
+            ring, refpts=self.refpts, get_chrom=self.get_chrom, **kwargs
+        )
+        return (ld[ref[self.refpts]] for ref in self.refs), (
+            bd.tune[:2],
+            bd.chromaticity,
+        )
 
 
 class OrbitConstraints(ElementConstraints):
@@ -524,15 +579,21 @@ class OrbitConstraints(ElementConstraints):
 
         >>> cnstrs.add([-0.004, 0.0], refpts=ref_inj, index=slice(2))
     """
+
     def __init__(self, ring: Lattice, *args, **kwargs):
         if ring.radiation:
-            kwargs.pop('dp', 0.0)
-            kwargs.pop('dct', 0.0)
+            kwargs.pop("dp", 0.0)
+            kwargs.pop("dct", 0.0)
         super(OrbitConstraints, self).__init__(ring, *args, **kwargs)
 
-    def add(self, target, refpts: Optional[Refpts] = None,
-            index: Optional[Union[int, slice]] = None,
-            name: Optional[str] = None, **kwargs):
+    def add(
+        self,
+        target,
+        refpts: Refpts | None = None,
+        index: int | slice | None = None,
+        name: str | None = None,
+        **kwargs,
+    ):
         """Add a target to the OrbitConstraints container
 
         Parameters:
@@ -553,12 +614,11 @@ class OrbitConstraints(ElementConstraints):
         of value.
         """
 
-        if name is None:                # Generate the constraint name
-            name = 'orbit' if index is None else 'orbit_{}'.format(index)
+        if name is None:  # Generate the constraint name
+            name = "orbit" if index is None else f"orbit_{index}"
 
         fun = self._arrayaccess(index)
-        super(OrbitConstraints, self).add(fun, target, refpts, name=name,
-                                          **kwargs)
+        super(OrbitConstraints, self).add(fun, target, refpts, name=name, **kwargs)
 
     def compute(self, ring: Lattice, *args, **kwargs):
         """Orbit computation before evaluation of all constraints"""
@@ -578,12 +638,19 @@ class EnvelopeConstraints(ElementConstraints):
     Parameters:
         ring:       Lattice description
     """
+
     def __init__(self, ring: Lattice):
         super(EnvelopeConstraints, self).__init__(ring, rad=True)
 
-    def add(self, param, target, refpts: Optional[Refpts] = None,
-            index: Optional[Union[int, slice]] = None,
-            name: Optional[str] = None, **kwargs):
+    def add(
+        self,
+        param,
+        target,
+        refpts: Refpts | None = None,
+        index: int | slice | None = None,
+        name: str | None = None,
+        **kwargs,
+    ):
         """Add a target to the :py:class:`EnvelopeConstraints` container
 
         Parameters:
@@ -618,25 +685,28 @@ class EnvelopeConstraints(ElementConstraints):
         The target, weight and bounds values must be broadcastable to the shape
         of value.
         """
+
         def beam_constraint(prm):
             # noinspection PyUnusedLocal
             def beamfunc(refdata, beam_data):
                 return getv(beam_data[prm])
+
             return beamfunc
 
         getf = self._recordaccess(index)
         getv = self._arrayaccess(index)
 
-        if name is None:                # Generate the constraint name
+        if name is None:  # Generate the constraint name
             name = param.__name__ if callable(param) else param
             if index is not None:
-                name = '{}_{}'.format(name, index)
+                name = f"{name}_{index}"
 
         if callable(param):
+
             def fun(refdata, beam_data):
                 return getv(param(refdata, beam_data))
-        elif param in ['tunes', 'damping_rates', 'mode_matrices',
-                       'mode_emittances']:
+
+        elif param in ["tunes", "damping_rates", "mode_matrices", "mode_emittances"]:
             fun = beam_constraint(param)
             refpts = []
         else:
@@ -644,8 +714,7 @@ class EnvelopeConstraints(ElementConstraints):
             def fun(refdata, beam_data):
                 return getf(refdata, param)
 
-        super(EnvelopeConstraints, self).add(fun, target, refpts, name=name,
-                                             **kwargs)
+        super(EnvelopeConstraints, self).add(fun, target, refpts, name=name, **kwargs)
 
     def compute(self, ring: Lattice, *args, **kwargs):
         """Optics computation before evaluation of all constraints"""
@@ -653,11 +722,16 @@ class EnvelopeConstraints(ElementConstraints):
         return (em[ref[self.refpts]] for ref in self.refs), (beamdata,)
 
 
-def match(ring: Lattice, variables: Sequence[Variable],
-          constraints: Sequence[Constraints], verbose: int = 2,
-          max_nfev: int = 1000,
-          diff_step: float = 1.0e-10,
-          method=None, copy: bool = True):
+def match(
+    ring: Lattice,
+    variables: Sequence[Variable],
+    constraints: Sequence[Constraints],
+    verbose: int = 2,
+    max_nfev: int = 1000,
+    diff_step: float = 1.0e-10,
+    method=None,
+    copy: bool = True,
+):
     """Perform matching of constraints by varying variables (obsolete)
 
     Parameters:
@@ -670,6 +744,7 @@ def match(ring: Lattice, variables: Sequence[Variable],
         method:
         copy:
     """
+
     def fun(vals):
         for value, variable in zip(vals, variables):
             variable.set(ring1, value)
@@ -700,15 +775,23 @@ def match(ring: Lattice, variables: Sequence[Variable],
 
     if method is None:
         if np.all(abs(bounds) == np.inf) and ntargets >= len(variables):
-            method = 'lm'
+            method = "lm"
         else:
-            method = 'trf'
+            method = "trf"
     if verbose >= 1:
-        print('\n{} constraints, {} variables, using method {}\n'.
-              format(ntargets, len(variables), method))
+        print(
+            f"\n{ntargets} constraints, {len(variables)} variables, using method {method}\n"
+        )
 
-    least_squares(fun, vini, bounds=bounds, verbose=verbose, max_nfev=max_nfev,
-                  method=method, diff_step=diff_step)
+    least_squares(
+        fun,
+        vini,
+        bounds=bounds,
+        verbose=verbose,
+        max_nfev=max_nfev,
+        method=method,
+        diff_step=diff_step,
+    )
 
     if verbose >= 1:
         print(Constraints.header())

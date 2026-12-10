@@ -268,8 +268,8 @@ def _separate_apertures(lattice: Lattice) -> Lattice:
         r_aperture = getattr(elem, "RApertures", None)
         e_aperture = getattr(elem, "EApertures", None)
         if not (r_aperture is None or e_aperture is None):
-            rmark = create_aperture_marker(elem,"RApertures")
-            emark = create_aperture_marker(elem,"EApertures")
+            rmark = create_aperture_marker(elem, "RApertures")
+            emark = create_aperture_marker(elem, "EApertures")
             rmark.FamName = elem.FamName
             return rmark, emark
         elif e_aperture is not None:

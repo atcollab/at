@@ -9,6 +9,7 @@ import numpy as np
 from ..lattice import AxisDef, plane_, axis_
 from ..lattice import Refpts
 from .observables import ElementObservable, Need
+
 # noinspection PyProtectedMember
 from .observables import _all_rows, _record_access, _fun_access, _subscript
 

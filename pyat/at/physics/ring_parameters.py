@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-__all__ = ["RingParameters", "radiation_parameters", "envelope_parameters"]
+__all__ = ["RingParameters", "envelope_parameters", "radiation_parameters"]
 
 from math import pi, sqrt, cos
 
@@ -156,8 +156,20 @@ def radiation_parameters(
             rp.phi_s = np.mod(pi - _rf_phase(ring, U0, voltage, etac), 2.0 * pi)
         else:
             rp.phi_s = nan
-        nu_s = sqrt(abs(etac * ring.harmonic_number * energy_gain * cos(rp.phi_s)
-                        / E0 / 2.0 / pi)) / beta
+        nu_s = (
+            sqrt(
+                abs(
+                    etac
+                    * ring.harmonic_number
+                    * energy_gain
+                    * cos(rp.phi_s)
+                    / E0
+                    / 2.0
+                    / pi
+                )
+            )
+            / beta
+        )
         rp.f_s = nu_s / revolution_period
         rp.sigma_l = beta * abs(etac) * circumference / 2.0 / pi / nu_s * rp.sigma_e
     rp.Tau = ct / damping_partition_numbers

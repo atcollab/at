@@ -146,10 +146,9 @@ class InsertionDeviceKickMap(Element):
         norm_energy: float = 0.0,
         *,
         length: float = 0.0,
-        kickmaps: Mapping[
-            str, tuple[int, str | Path | dict[str, Any], float]
-        ]
-        | None = None,
+        kickmaps: (
+            Mapping[str, tuple[int, str | Path | dict[str, Any], float]] | None
+        ) = None,
         **kwargs: Any,
     ) -> None:
         """Initialize an insertion device kick-map element."""
@@ -175,10 +174,7 @@ class InsertionDeviceKickMap(Element):
             return
 
         if kickmaps is not None and (
-            length != 0.0
-            or norm_energy != 0.0
-            or nslice != 1
-            or has_source
+            length != 0.0 or norm_energy != 0.0 or nslice != 1 or has_source
         ):
             msg = (
                 "kickmaps cannot be combined with length, norm_energy, "
@@ -253,10 +249,7 @@ class InsertionDeviceKickMap(Element):
     ) -> tuple[int, str | Path | dict[str, Any], float]:
         _check_key(key)
         if not isinstance(spec, (tuple, list)) or len(spec) != 3:
-            msg = (
-                f"Kickmap {key!r} must be defined as "
-                "(nslice, source, norm_energy)"
-            )
+            msg = f"Kickmap {key!r} must be defined as (nslice, source, norm_energy)"
             raise TypeError(msg)
         map_nslice, map_source, map_energy = spec
         return map_nslice, map_source, map_energy
@@ -277,17 +270,17 @@ class InsertionDeviceKickMap(Element):
             warn(AtWarning(msg), stacklevel=3)
         data = self._load_kickmap(nslice, fname, norm_energy)
         self.KickmapStore = self.KickmapStore.copy()
-        self.KickmapStore[key] = {
-            field: data[field] for field in _KICKMAP_FIELDS
-        }
+        self.KickmapStore[key] = {field: data[field] for field in _KICKMAP_FIELDS}
         return data
 
     def _snapshot(self: InsertionDeviceKickMap) -> dict:
         """Return a dict of the element's current tracking-field values."""
         data = {
-            field: getattr(self, field, "")
-            if field == "Filename_in"
-            else getattr(self, field)
+            field: (
+                getattr(self, field, "")
+                if field == "Filename_in"
+                else getattr(self, field)
+            )
             for field in _KICKMAP_FIELDS
         }
         for field, convert in zip(
@@ -331,9 +324,7 @@ class InsertionDeviceKickMap(Element):
             """
             # np.asfortranarray makes a copy of contiguous memory positions
             table_out = np.copy(table_in)
-            for i, iis in zip(
-                range(len(sorted_index)), sorted_index, strict=True
-            ):
+            for i, iis in zip(range(len(sorted_index)), sorted_index, strict=True):
                 if order_axis == "col":
                     table_out[:, i] = table_in[:, iis]
                 if order_axis == "row":
@@ -571,6 +562,7 @@ class InsertionDeviceKickMap(Element):
             h_points,
             v_points,
         )
+
     def _apply_kickmap_data(self: InsertionDeviceKickMap, data: dict) -> None:
         """Apply kickmap data dict to the active tracking fields."""
         for field in _KICKMAP_FIELDS:
@@ -634,5 +626,6 @@ class InsertionDeviceKickMap(Element):
             List of key strings.
         """
         return list(getattr(self, "KickmapStore", {}))
+
 
 # EOF

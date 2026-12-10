@@ -425,7 +425,7 @@ def get_radiation_integrals(
         else:
             bx, bz = b_on_axis(elem, np.linspace(0, elem.Lw, _NSTEP + 1))
             rinv = np.sqrt(bx * bx + bz * bz) / Brho
-            di3 = np.trapz(rinv**3) * le / _NSTEP
+            di3 = np.trapezoid(rinv**3) * le / _NSTEP
         di2 = le * (np.sum(coefh * coefh) + np.sum(coefv * coefv)) / 2
         di1 = -di2 / kw / kw
         di4 = 0
