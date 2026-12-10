@@ -102,6 +102,8 @@ static void magnet(double *r, double le, double bending_angle,
     double rad_const = RAD_CONST*pow(gamma0, 3);
     double diff_const = DIF_CONST*pow(gamma0, 5);
     #else
+    const double rad_const = 0.0;
+    const double diff_const = 0.0;
     double *const bdiff = NULL;
     #endif
 
@@ -116,7 +118,6 @@ static void magnet(double *r, double le, double bending_angle,
     double SL = (num_int_steps > 0) ? le/num_int_steps : le;
     #endif /*STRAIGHT_DIPOLE*/
 
-    INTEGRATOR_STEPS(SL)
     double B1 = (max_order >= 1) ? B[1] : 0.0;
     int chunk = num_particles;
 
