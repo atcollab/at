@@ -5,12 +5,12 @@
 #include "kick_k1h_kn.h"
 #include "curved_dipole.h"
 
-#define INTEGRATOR(r6, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff) \
+#define INTEGRATOR(rt, nb, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff) \
     if (num_int_steps == 0) { \
-        DRIFT(r6, slength, irho, bdiff); \
+        drift_block(rt, nb, slength, irho); \
     } \
     else { \
-        integrator(r6, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff); \
+        integrator(rt, nb, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff); \
     }
 
 #define CHECK_NSTEPS \

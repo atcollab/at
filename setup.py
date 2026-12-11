@@ -37,6 +37,7 @@ print("** MPI:", os.environ.get("MPI", None))
 print("** OPENMP:", os.environ.get("OPENMP", None))
 print("** CUDA:", os.environ.get("CUDA", None))
 print("** OPENCL:", os.environ.get("OPENCL", None))
+print("** MARCH:", os.environ.get("MARCH", None))
 
 platform = sys.platform
 macros = [("PYAT", None)]
@@ -47,10 +48,20 @@ cppflags = []
 if not platform.startswith("win32"):
     cflags += ["-std=c99", "-Wno-unused-function", "-Wno-unknown-pragmas"]
     cppflags += ["-Wno-unused-function", "-Wno-unknown-pragmas"]
-
-if platform.startswith("darwin"):
-    cflags += ["-ffp-contract=off"]
-    cppflags += ["-ffp-contract=off"]
+    # -O3 enables the vectorisation of the integrator loops. -fno-math-errno
+    # allows the vectorisation of sqrt and other math functions (errno is
+    # never checked in AT). -ffp-contract=off disables FMA contraction, so
+    # that results do not depend on the compiler, platform or MARCH.
+    optflags = ["-O3", "-fno-math-errno", "-ffp-contract=off"]
+    cflags += optflags
+    cppflags += optflags
+    # Optional target architecture, for instance MARCH=native or
+    # MARCH=x86-64-v3 (AVX2). The resulting binaries are not portable to
+    # processors lacking these instructions: do not use it for distribution.
+    march = os.environ.get("MARCH", None)
+    if march:
+        cflags += [f"-march={march}"]
+        cppflags += [f"-march={march}"]
 
 mpi = eval(os.environ.get("MPI", "None"))
 if not mpi or (len(sys.argv) >= 2 and sys.argv[1] in {"egg_info", "sdist"}):

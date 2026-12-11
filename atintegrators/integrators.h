@@ -2,6 +2,9 @@
 #include "quantum_diffusion.h"
 #endif /*QUANTUM*/
 
+#include <stddef.h>
+#include <string.h>
+
 #define YD1 3.922568052387799819591407413100e-01
 #define YD2 5.100434119184584780271052295575e-01
 #define YD3 -4.710533854097565531482416645304e-01
@@ -20,6 +23,10 @@
 #define KICK kick
 #endif
 
+#if defined(INTEGRATOR_PREFIX) || defined(INTEGRATOR_SUFFIX)
+#define SLICE_HOOKS
+#endif
+
 #ifndef INTEGRATOR_PREFIX
 #define INTEGRATOR_PREFIX
 #endif
@@ -32,62 +39,194 @@
 #define INTEGRATOR integrator
 #endif
 
+#ifndef PARTICLE_BLOCK
+#define PARTICLE_BLOCK 64
+#endif
+
+#if defined(_MSC_VER)
+#define AT_RESTRICT __restrict
+#else
+#define AT_RESTRICT restrict
+#endif
+
 #if defined(INTEGRATOR_4)
-
 #define KICKS_PER_STEP 3
-
-#define INTEGRATOR_STEPS(sl) \
-    double ID1 = DRIFT1 * sl; \
-    double ID2 = DRIFT2 * sl; \
-    double IK1 = KICK1 * sl; \
-    double IK2 = KICK2 * sl;
-
-#define integrator(r6, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff) \
-    for (int m = 0; m < num_int_steps; m++) { /* Loop over slices */ \
-        INTEGRATOR_PREFIX; \
-        DRIFT(r6, ID1, irho, bdiff); \
-        KICK(r6, A, B, max_order, IK1, irho, rad_const, diff_const, bdiff); \
-        DRIFT(r6, ID2, irho, bdiff); \
-        KICK(r6, A, B, max_order, IK2, irho, rad_const, diff_const, bdiff); \
-        DRIFT(r6, ID2, irho, bdiff); \
-        KICK(r6, A, B, max_order, IK1, irho, rad_const, diff_const, bdiff); \
-        DRIFT(r6, ID1, irho, bdiff); \
-        INTEGRATOR_SUFFIX; \
-    }
-
 #elif defined(INTEGRATOR_6)
-
 #define KICKS_PER_STEP 7
+#endif
 
-#define INTEGRATOR_STEPS(sl) \
-    double ID1 = YD1 * sl; \
-    double ID2 = YD2 * sl; \
-    double ID3 = YD3 * sl; \
-    double ID4 = YD4 * sl; \
-    double IK1 = YK1 * sl; \
-    double IK2 = YK2 * sl; \
-    double IK3 = YK3 * sl; \
-    double IK4 = YK4 * sl;
+struct at_steps {
+    double drift[KICKS_PER_STEP + 1];
+    double kick[KICKS_PER_STEP];
+};
 
-#define integrator(r6, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff) \
-    for (int m = 0; m < num_int_steps; m++) { /* Loop over slices */ \
-        INTEGRATOR_PREFIX; \
-        DRIFT(r6, ID1, irho, bdiff); \
-        KICK(r6, A, B, max_order, IK1, irho, rad_const, diff_const, bdiff); \
-        DRIFT(r6, ID2, irho, bdiff); \
-        KICK(r6, A, B, max_order, IK2, irho, rad_const, diff_const, bdiff); \
-        DRIFT(r6, ID3, irho, bdiff); \
-        KICK(r6, A, B, max_order, IK3, irho, rad_const, diff_const, bdiff); \
-        DRIFT(r6, ID4, irho, bdiff); \
-        KICK(r6, A, B, max_order, IK4, irho, rad_const, diff_const, bdiff); \
-        DRIFT(r6, ID4, irho, bdiff); \
-        KICK(r6, A, B, max_order, IK3, irho, rad_const, diff_const, bdiff); \
-        DRIFT(r6, ID3, irho, bdiff); \
-        KICK(r6, A, B, max_order, IK2, irho, rad_const, diff_const, bdiff); \
-        DRIFT(r6, ID2, irho, bdiff); \
-        KICK(r6, A, B, max_order, IK1, irho, rad_const, diff_const, bdiff); \
-        DRIFT(r6, ID1, irho, bdiff); \
-        INTEGRATOR_SUFFIX; \
+static struct at_steps integrator_steps(double sl)
+/* Drift and kick lengths of one slice */
+{
+#if defined(INTEGRATOR_4)
+    struct at_steps st = {{DRIFT1*sl, DRIFT2*sl, DRIFT2*sl, DRIFT1*sl},
+                          {KICK1*sl, KICK2*sl, KICK1*sl}};
+#else
+    struct at_steps st = {{YD1*sl, YD2*sl, YD3*sl, YD4*sl, YD4*sl, YD3*sl, YD2*sl, YD1*sl},
+                          {YK1*sl, YK2*sl, YK3*sl, YK4*sl, YK3*sl, YK2*sl, YK1*sl}};
+#endif
+    return st;
+}
+
+static ForceInline void load_particle(double *r6, const double *AT_RESTRICT rt, ptrdiff_t c)
+/* Copy particle c of a transposed block into r6 */
+{
+    for (ptrdiff_t k = 0; k < 6; k++) r6[k] = rt[k*PARTICLE_BLOCK + c];
+}
+
+static ForceInline void store_particle(double *AT_RESTRICT rt, ptrdiff_t c, const double *r6)
+/* Copy r6 into particle c of a transposed block */
+{
+    for (ptrdiff_t k = 0; k < 6; k++) rt[k*PARTICLE_BLOCK + c] = r6[k];
+}
+
+static ForceInline void slice_particle(double *r6, const struct at_steps *st, const double *A, const double *B,
+    int max_order, double irho, double rad_const, double diff_const, double invbetagamma2, double *bdiff)
+/* One integration slice of a single particle */
+{
+    DRIFT(r6, st->drift[0], irho, bdiff);
+    KICK(r6, A, B, max_order, st->kick[0], irho, rad_const, diff_const, bdiff);
+    DRIFT(r6, st->drift[1], irho, bdiff);
+    KICK(r6, A, B, max_order, st->kick[1], irho, rad_const, diff_const, bdiff);
+    DRIFT(r6, st->drift[2], irho, bdiff);
+    KICK(r6, A, B, max_order, st->kick[2], irho, rad_const, diff_const, bdiff);
+#if defined(INTEGRATOR_6)
+    DRIFT(r6, st->drift[3], irho, bdiff);
+    KICK(r6, A, B, max_order, st->kick[3], irho, rad_const, diff_const, bdiff);
+    DRIFT(r6, st->drift[4], irho, bdiff);
+    KICK(r6, A, B, max_order, st->kick[4], irho, rad_const, diff_const, bdiff);
+    DRIFT(r6, st->drift[5], irho, bdiff);
+    KICK(r6, A, B, max_order, st->kick[5], irho, rad_const, diff_const, bdiff);
+    DRIFT(r6, st->drift[6], irho, bdiff);
+    KICK(r6, A, B, max_order, st->kick[6], irho, rad_const, diff_const, bdiff);
+#endif
+    DRIFT(r6, st->drift[KICKS_PER_STEP], irho, bdiff);
+}
+
+static void drift_block(double *AT_RESTRICT rt, ptrdiff_t nb, double L, double irho)
+/* Drift of a block of particles */
+{
+    for (ptrdiff_t c = 0; c < nb; c++) {
+        double r6[6];
+        load_particle(r6, rt, c);
+        DRIFT(r6, L, irho, NULL);
+        store_particle(rt, c, r6);
+    }
+}
+
+static ForceInline void kick_block(double *AT_RESTRICT rt, ptrdiff_t nb, const double *AT_RESTRICT A,
+    const double *AT_RESTRICT B, int max_order, double L, double irho, double rad_const, double diff_const,
+    double invbetagamma2)
+/* Kick of a block of particles */
+{
+    for (ptrdiff_t c = 0; c < nb; c++) {
+        double r6[6];
+        load_particle(r6, rt, c);
+        KICK(r6, A, B, max_order, L, irho, rad_const, diff_const, NULL);
+        store_particle(rt, c, r6);
+    }
+}
+
+static void kick_block_dispatch(double *AT_RESTRICT rt, ptrdiff_t nb, const double *AT_RESTRICT A,
+    const double *AT_RESTRICT B, int max_order, double L, double irho, double rad_const, double diff_const,
+    double invbetagamma2)
+/* Kick of a block with a constant max_order up to 11, so that the multipole loop is unrolled */
+{
+    switch (max_order) {
+    case 0: kick_block(rt, nb, A, B, 0, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 1: kick_block(rt, nb, A, B, 1, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 2: kick_block(rt, nb, A, B, 2, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 3: kick_block(rt, nb, A, B, 3, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 4: kick_block(rt, nb, A, B, 4, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 5: kick_block(rt, nb, A, B, 5, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 6: kick_block(rt, nb, A, B, 6, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 7: kick_block(rt, nb, A, B, 7, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 8: kick_block(rt, nb, A, B, 8, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 9: kick_block(rt, nb, A, B, 9, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 10: kick_block(rt, nb, A, B, 10, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 11: kick_block(rt, nb, A, B, 11, L, irho, rad_const, diff_const, invbetagamma2); break;
+    default: kick_block(rt, nb, A, B, max_order, L, irho, rad_const, diff_const, invbetagamma2);
+    }
+}
+
+static void slice_block(double *AT_RESTRICT rt, ptrdiff_t nb, const struct at_steps *st, const double *A,
+    const double *B, int max_order, double irho, double rad_const, double diff_const, double invbetagamma2)
+/* One integration slice of a block of particles, step by step */
+{
+    for (int i = 0; i < KICKS_PER_STEP; i++) {
+        drift_block(rt, nb, st->drift[i], irho);
+        kick_block_dispatch(rt, nb, A, B, max_order, st->kick[i], irho, rad_const, diff_const, invbetagamma2);
+    }
+    drift_block(rt, nb, st->drift[KICKS_PER_STEP], irho);
+}
+
+#ifdef SLICE_HOOKS
+
+#define integrator_particle(rt, nb, num_int_steps, st, irho, A, B, max_order, rad_const, diff_const, bdiff) \
+    for (ptrdiff_t ib = 0; ib < nb; ib++) { \
+        double r6[6]; \
+        load_particle(r6, rt, ib); \
+        for (int m = 0; m < num_int_steps; m++) { \
+            INTEGRATOR_PREFIX; \
+            slice_particle(r6, st, A, B, max_order, irho, rad_const, diff_const, invbetagamma2, bdiff); \
+            INTEGRATOR_SUFFIX; \
+        } \
+        store_particle(rt, ib, r6); \
     }
 
-#endif /*INTEGRATOR_4*/
+#define integrator_block(rt, nb, num_int_steps, st, irho, A, B, max_order, rad_const, diff_const) \
+    for (int m = 0; m < num_int_steps; m++) { \
+        double r0[6*PARTICLE_BLOCK]; \
+        memcpy(r0, rt, sizeof r0); \
+        slice_block(rt, nb, st, A, B, max_order, irho, rad_const, diff_const, invbetagamma2); \
+        for (ptrdiff_t ib = 0; ib < nb; ib++) { \
+            double r6[6]; \
+            load_particle(r6, r0, ib); \
+            { \
+                INTEGRATOR_PREFIX; \
+                load_particle(r6, rt, ib); \
+                INTEGRATOR_SUFFIX; \
+                store_particle(rt, ib, r6); \
+            } \
+        } \
+    }
+
+#else
+
+static void integrate_particle(double *AT_RESTRICT rt, ptrdiff_t c, int num_int_steps, const struct at_steps *st,
+    const double *A, const double *B, int max_order, double irho, double rad_const, double diff_const,
+    double invbetagamma2, double *bdiff)
+/* All slices of a single particle */
+{
+    double r6[6];
+    load_particle(r6, rt, c);
+    for (int m = 0; m < num_int_steps; m++)
+        slice_particle(r6, st, A, B, max_order, irho, rad_const, diff_const, invbetagamma2, bdiff);
+    store_particle(rt, c, r6);
+}
+
+#define integrator_particle(rt, nb, num_int_steps, st, irho, A, B, max_order, rad_const, diff_const, bdiff) \
+    for (ptrdiff_t ib = 0; ib < nb; ib++) \
+        integrate_particle(rt, ib, num_int_steps, st, A, B, max_order, irho, rad_const, diff_const, invbetagamma2, bdiff);
+
+#define integrator_block(rt, nb, num_int_steps, st, irho, A, B, max_order, rad_const, diff_const) \
+    for (int m = 0; m < num_int_steps; m++) \
+        slice_block(rt, nb, st, A, B, max_order, irho, rad_const, diff_const, invbetagamma2);
+
+#endif /*SLICE_HOOKS*/
+
+#define integrator(rt, nb, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff) \
+    { \
+        const struct at_steps steps_ = integrator_steps(slength); \
+        if ((nb == 1) || bdiff) { \
+            integrator_particle(rt, nb, num_int_steps, &steps_, irho, A, B, max_order, rad_const, diff_const, bdiff) \
+        } \
+        else { \
+            integrator_block(rt, nb, num_int_steps, &steps_, irho, A, B, max_order, rad_const, diff_const) \
+        } \
+    }
