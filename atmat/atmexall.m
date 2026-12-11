@@ -49,16 +49,12 @@ else
 end
 
 if isunix
-    cflags={'-std=c99', '-fno-math-errno'};
+    cflags={'-std=c99', '-fno-math-errno', '-ffp-contract=off'};
     compformat='CFLAGS="$CFLAGS %s"';
     linkformat='LDFLAGS="$LDFLAGS %s"';
     atoptions=[atoptions {'COPTIMFLAGS="$COPTIMFLAGS -O3"'}];
     if ~strcmp(march,'None')
         cflags=[cflags {['-march=' march]}];
-    end
-    if ismac() || ~strcmp(march,'None')
-        % Keep FMA contraction disabled for reproducibility
-        cflags=[cflags {'-ffp-contract=off'}];
     end
 else
     if ~strcmp(march,'None')
