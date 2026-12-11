@@ -116,6 +116,9 @@ static void magnet(double *r, double le, double bending_angle,
     const double rad_const = 0.0;
     const double diff_const = 0.0;
     double *const bdiff = NULL;
+    #ifndef QUANTUM
+    const double invbetagamma2 = 0.0;
+    #endif
     #endif
 
     #ifdef STRAIGHT_DIPOLE
@@ -142,16 +145,15 @@ static void magnet(double *r, double le, double bending_angle,
     #pragma omp parallel for if (num_particles > OMP_PARTICLE_THRESHOLD) default(shared)
     #endif
     for (int c0 = 0; c0 < num_particles; c0 += chunk) { /* Loop over chunks of particles */
-        int cend = (num_particles - c0 < chunk) ? num_particles : c0 + chunk;
+        int cend = (c0 + chunk < num_particles) ? c0 + chunk : num_particles;
         int idx[PARTICLE_BLOCK];        /* Indices of the particles in the block */
         double rt[6*PARTICLE_BLOCK];    /* Transposed block of coordinates */
         int nb = 0;                     /* Number of particles in the block */
 
         for (int c = c0; c < cend; c++) { /* Loop over particles */
-            double *r6 = r + 6*c;
-            /* Lost particles are skipped: the block is filled with alive
-               particles only, so that no time is wasted integrating NaNs */
-            if (!atIsNaN(r6[0])) {
+            /* Particles lost before the element are skipped */
+            if (!atIsNaN(r[6*c])) {
+                double *r6 = r + 6*c;
                 /* Check for change of reference momentum */
                 if (scaling != 1.0) ATChangePRef(r6, scaling);
 
@@ -166,9 +168,7 @@ static void magnet(double *r, double le, double bending_angle,
                 /* Entry face */
                 MAGNET_ENTRY
 
-                /* Transpose into the block: rt[k*PARTICLE_BLOCK + nb] = r6[k] */
-                for (int k = 0; k < 6; k++)
-                    rt[k*PARTICLE_BLOCK + nb] = r6[k];
+                store_particle(rt, nb, r6);
                 idx[nb++] = c;
             }
 
@@ -180,10 +180,7 @@ static void magnet(double *r, double le, double bending_angle,
 
                 for (int ib = 0; ib < nb; ib++) { /* Loop over particles in the block */
                     double *r6 = r + 6*idx[ib];
-
-                    /* Transpose back */
-                    for (int k = 0; k < 6; k++)
-                        r6[k] = rt[k*PARTICLE_BLOCK + ib];
+                    load_particle(r6, rt, ib);
 
                     /* Compensate for absolute path length if necessary */
                     FIX_LENGTH(le+refdz);

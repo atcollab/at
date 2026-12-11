@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from at import element_track
+from at import Particle, element_track
 from at.lattice import elements
 
 integrator_dir = Path(__file__).resolve().parents[2] / "atintegrators"
@@ -30,20 +30,21 @@ def make_magnet(passmethod, max_order):
                               **bend_attributes)
 
 
+@pytest.mark.parametrize("particle, energy", [("electron", 6.0e9), ("proton", 1.0e9)])
 @pytest.mark.parametrize("max_order", [0, 1, 2, 5, 11, 13])
 @pytest.mark.parametrize("passmethod", straight_passes + bend_passes)
-def test_block_equals_single_particle(passmethod, max_order):
+def test_block_equals_single_particle(passmethod, max_order, particle, energy):
     magnet = make_magnet(passmethod, max_order)
     rng = np.random.default_rng(1)
     r_block = 1.0e-3 * rng.standard_normal((6, 150))
     r_block[4] *= 0.1
     r_block[:, 70] = np.nan
     r_single = r_block.copy()
-    element_track(magnet, r_block, in_place=True, energy=6.0e9)
-    for particle in range(r_single.shape[1]):
-        r_particle = r_single[:, particle:particle + 1].copy()
-        element_track(magnet, r_particle, in_place=True, energy=6.0e9)
-        r_single[:, particle:particle + 1] = r_particle
+    element_track(magnet, r_block, in_place=True, energy=energy, particle=Particle(particle))
+    for index in range(r_single.shape[1]):
+        r_particle = r_single[:, index:index + 1].copy()
+        element_track(magnet, r_particle, in_place=True, energy=energy, particle=Particle(particle))
+        r_single[:, index:index + 1] = r_particle
     np.testing.assert_array_equal(r_block, r_single)
 
 

@@ -13,7 +13,7 @@ const double CST2 = 5.0 * ROOT_3 / 6.0 * alpha0; // []
 
 /*this is quite ugly....but avoids reading form file*/
 
-static int nt = 347;
+static const int nt = 347;
 static double t[347][2] =
 {{0.005               	,0.2088668402642263},
 {0.006               	,0.22171632120150683},

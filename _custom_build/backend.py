@@ -25,9 +25,8 @@ def _set_environ(func):
         omp_threshold = _get_option(config_settings, "OMP_PARTICLE_THRESHOLD", "None")
         if omp_threshold is not None:
             os.environ["OMP_PARTICLE_THRESHOLD"] = str(omp_threshold)
-        march = (config_settings or {}).get("march", os.environ.get("MARCH"))
-        if march:
-            os.environ["MARCH"] = march
+        if config_settings and "march" in config_settings:
+            os.environ["MARCH"] = config_settings["march"]
         print("** MPI:", os.environ.get("MPI", "None"))
         print("** OPENMP:", os.environ.get("OPENMP", "None"))
         print("** CUDA:", os.environ.get("CUDA", "None"))

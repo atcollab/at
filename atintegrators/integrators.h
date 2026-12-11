@@ -86,7 +86,7 @@ static ForceInline void store_particle(double *AT_RESTRICT rt, ptrdiff_t c, cons
 }
 
 static ForceInline void slice_particle(double *r6, const struct at_steps *st, const double *A, const double *B,
-    int max_order, double irho, double rad_const, double diff_const, double *bdiff)
+    int max_order, double irho, double rad_const, double diff_const, double invbetagamma2, double *bdiff)
 /* One integration slice of a single particle */
 {
     DRIFT(r6, st->drift[0], irho, bdiff);
@@ -120,7 +120,8 @@ static void drift_block(double *AT_RESTRICT rt, ptrdiff_t nb, double L, double i
 }
 
 static ForceInline void kick_block(double *AT_RESTRICT rt, ptrdiff_t nb, const double *AT_RESTRICT A,
-    const double *AT_RESTRICT B, int max_order, double L, double irho, double rad_const, double diff_const)
+    const double *AT_RESTRICT B, int max_order, double L, double irho, double rad_const, double diff_const,
+    double invbetagamma2)
 /* Kick of a block of particles */
 {
     for (ptrdiff_t c = 0; c < nb; c++) {
@@ -132,33 +133,34 @@ static ForceInline void kick_block(double *AT_RESTRICT rt, ptrdiff_t nb, const d
 }
 
 static void kick_block_dispatch(double *AT_RESTRICT rt, ptrdiff_t nb, const double *AT_RESTRICT A,
-    const double *AT_RESTRICT B, int max_order, double L, double irho, double rad_const, double diff_const)
+    const double *AT_RESTRICT B, int max_order, double L, double irho, double rad_const, double diff_const,
+    double invbetagamma2)
 /* Kick of a block with a constant max_order up to 11, so that the multipole loop is unrolled */
 {
     switch (max_order) {
-    case 0: kick_block(rt, nb, A, B, 0, L, irho, rad_const, diff_const); break;
-    case 1: kick_block(rt, nb, A, B, 1, L, irho, rad_const, diff_const); break;
-    case 2: kick_block(rt, nb, A, B, 2, L, irho, rad_const, diff_const); break;
-    case 3: kick_block(rt, nb, A, B, 3, L, irho, rad_const, diff_const); break;
-    case 4: kick_block(rt, nb, A, B, 4, L, irho, rad_const, diff_const); break;
-    case 5: kick_block(rt, nb, A, B, 5, L, irho, rad_const, diff_const); break;
-    case 6: kick_block(rt, nb, A, B, 6, L, irho, rad_const, diff_const); break;
-    case 7: kick_block(rt, nb, A, B, 7, L, irho, rad_const, diff_const); break;
-    case 8: kick_block(rt, nb, A, B, 8, L, irho, rad_const, diff_const); break;
-    case 9: kick_block(rt, nb, A, B, 9, L, irho, rad_const, diff_const); break;
-    case 10: kick_block(rt, nb, A, B, 10, L, irho, rad_const, diff_const); break;
-    case 11: kick_block(rt, nb, A, B, 11, L, irho, rad_const, diff_const); break;
-    default: kick_block(rt, nb, A, B, max_order, L, irho, rad_const, diff_const);
+    case 0: kick_block(rt, nb, A, B, 0, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 1: kick_block(rt, nb, A, B, 1, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 2: kick_block(rt, nb, A, B, 2, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 3: kick_block(rt, nb, A, B, 3, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 4: kick_block(rt, nb, A, B, 4, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 5: kick_block(rt, nb, A, B, 5, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 6: kick_block(rt, nb, A, B, 6, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 7: kick_block(rt, nb, A, B, 7, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 8: kick_block(rt, nb, A, B, 8, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 9: kick_block(rt, nb, A, B, 9, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 10: kick_block(rt, nb, A, B, 10, L, irho, rad_const, diff_const, invbetagamma2); break;
+    case 11: kick_block(rt, nb, A, B, 11, L, irho, rad_const, diff_const, invbetagamma2); break;
+    default: kick_block(rt, nb, A, B, max_order, L, irho, rad_const, diff_const, invbetagamma2);
     }
 }
 
 static void slice_block(double *AT_RESTRICT rt, ptrdiff_t nb, const struct at_steps *st, const double *A,
-    const double *B, int max_order, double irho, double rad_const, double diff_const)
+    const double *B, int max_order, double irho, double rad_const, double diff_const, double invbetagamma2)
 /* One integration slice of a block of particles, step by step */
 {
     for (int i = 0; i < KICKS_PER_STEP; i++) {
         drift_block(rt, nb, st->drift[i], irho);
-        kick_block_dispatch(rt, nb, A, B, max_order, st->kick[i], irho, rad_const, diff_const);
+        kick_block_dispatch(rt, nb, A, B, max_order, st->kick[i], irho, rad_const, diff_const, invbetagamma2);
     }
     drift_block(rt, nb, st->drift[KICKS_PER_STEP], irho);
 }
@@ -166,31 +168,30 @@ static void slice_block(double *AT_RESTRICT rt, ptrdiff_t nb, const struct at_st
 #ifdef SLICE_HOOKS
 
 #define integrator_particle(rt, nb, num_int_steps, st, irho, A, B, max_order, rad_const, diff_const, bdiff) \
-    for (ptrdiff_t c = 0; c < nb; c++) { \
+    for (ptrdiff_t ib = 0; ib < nb; ib++) { \
         double r6[6]; \
-        load_particle(r6, rt, c); \
+        load_particle(r6, rt, ib); \
         for (int m = 0; m < num_int_steps; m++) { \
             INTEGRATOR_PREFIX; \
-            slice_particle(r6, st, A, B, max_order, irho, rad_const, diff_const, bdiff); \
+            slice_particle(r6, st, A, B, max_order, irho, rad_const, diff_const, invbetagamma2, bdiff); \
             INTEGRATOR_SUFFIX; \
         } \
-        store_particle(rt, c, r6); \
+        store_particle(rt, ib, r6); \
     }
 
 #define integrator_block(rt, nb, num_int_steps, st, irho, A, B, max_order, rad_const, diff_const) \
     for (int m = 0; m < num_int_steps; m++) { \
         double r0[6*PARTICLE_BLOCK]; \
-        for (int k = 0; k < 6; k++) \
-            memcpy(r0 + k*PARTICLE_BLOCK, rt + k*PARTICLE_BLOCK, nb*sizeof(double)); \
-        slice_block(rt, nb, st, A, B, max_order, irho, rad_const, diff_const); \
-        for (ptrdiff_t c = 0; c < nb; c++) { \
+        memcpy(r0, rt, sizeof r0); \
+        slice_block(rt, nb, st, A, B, max_order, irho, rad_const, diff_const, invbetagamma2); \
+        for (ptrdiff_t ib = 0; ib < nb; ib++) { \
             double r6[6]; \
-            load_particle(r6, r0, c); \
+            load_particle(r6, r0, ib); \
             { \
                 INTEGRATOR_PREFIX; \
-                load_particle(r6, rt, c); \
+                load_particle(r6, rt, ib); \
                 INTEGRATOR_SUFFIX; \
-                store_particle(rt, c, r6); \
+                store_particle(rt, ib, r6); \
             } \
         } \
     }
@@ -198,23 +199,24 @@ static void slice_block(double *AT_RESTRICT rt, ptrdiff_t nb, const struct at_st
 #else
 
 static void integrate_particle(double *AT_RESTRICT rt, ptrdiff_t c, int num_int_steps, const struct at_steps *st,
-    const double *A, const double *B, int max_order, double irho, double rad_const, double diff_const, double *bdiff)
+    const double *A, const double *B, int max_order, double irho, double rad_const, double diff_const,
+    double invbetagamma2, double *bdiff)
 /* All slices of a single particle */
 {
     double r6[6];
     load_particle(r6, rt, c);
     for (int m = 0; m < num_int_steps; m++)
-        slice_particle(r6, st, A, B, max_order, irho, rad_const, diff_const, bdiff);
+        slice_particle(r6, st, A, B, max_order, irho, rad_const, diff_const, invbetagamma2, bdiff);
     store_particle(rt, c, r6);
 }
 
 #define integrator_particle(rt, nb, num_int_steps, st, irho, A, B, max_order, rad_const, diff_const, bdiff) \
-    for (ptrdiff_t c = 0; c < nb; c++) \
-        integrate_particle(rt, c, num_int_steps, st, A, B, max_order, irho, rad_const, diff_const, bdiff);
+    for (ptrdiff_t ib = 0; ib < nb; ib++) \
+        integrate_particle(rt, ib, num_int_steps, st, A, B, max_order, irho, rad_const, diff_const, invbetagamma2, bdiff);
 
 #define integrator_block(rt, nb, num_int_steps, st, irho, A, B, max_order, rad_const, diff_const) \
     for (int m = 0; m < num_int_steps; m++) \
-        slice_block(rt, nb, st, A, B, max_order, irho, rad_const, diff_const);
+        slice_block(rt, nb, st, A, B, max_order, irho, rad_const, diff_const, invbetagamma2);
 
 #endif /*SLICE_HOOKS*/
 
