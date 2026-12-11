@@ -139,7 +139,8 @@ void init_DFB(double *vbunch,
     double complex dfb_vg = 0.0 + _Complex_I * 0.0;
     double complex ig_phasor_tmp = 0.0 + _Complex_I * 0.0;
 
-    double complex vc_phasor = vcav_amp*cos(phis) + _Complex_I*vcav_amp*sin(phis);        
+    /* PyAT phasor frame (-V sin, V cos), as in init_PIL / track_PIL */
+    double complex vc_phasor = vcav_amp * cexp(_Complex_I * (phis + TWOPI/4));
 
     double complex phase_shift_ri = cos(dfb_phase_shift_relative) + _Complex_I * sin(dfb_phase_shift_relative);
         
@@ -544,8 +545,13 @@ void track_DFB(double *dfb_vc_record_real, double *dfb_vc_record_imag,
                             dfb_samplenum, ibucket);
     }
     
+    /* as np.roll in mbtrack2: the last bucket wraps around to bucket 0 */
+    double last_real = dfb_ig_phasor_real[ring_harmn-1];
+    double last_imag = dfb_ig_phasor_imag[ring_harmn-1];
     roll_array(dfb_ig_phasor_real, ring_harmn, 1);
     roll_array(dfb_ig_phasor_imag, ring_harmn, 1);
+    dfb_ig_phasor_real[0] = last_real;
+    dfb_ig_phasor_imag[0] = last_imag;
     
     for(index=dfb_samplestart[0];index<ring_harmn;index+=dfb_every){
         dfb_vc_rec = dfb_vc_record_real[dfb_recordsize-1] + _Complex_I * dfb_vc_record_imag[dfb_recordsize-1];
