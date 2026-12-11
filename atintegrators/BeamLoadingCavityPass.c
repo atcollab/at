@@ -57,7 +57,6 @@ struct elem
   double *dfb_vc_previous;
   double *dfb_vc_record;
   double *dfb_ig_phasor;
-  double *dfb_ig_phasor_record;
   int dfb_delay, dfb_samplenum, dfb_every, dfb_recordsize;
   double *dfb_init;
   }; 
@@ -181,8 +180,6 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
     
     double *dfb_ig_phasor_real = Elem->dfb_ig_phasor;
     double *dfb_ig_phasor_imag = Elem->dfb_ig_phasor + ring_harmn;
-    double *dfb_ig_phasor_record_real = Elem->dfb_ig_phasor_record;
-    double *dfb_ig_phasor_record_imag = Elem->dfb_ig_phasor_record + ring_harmn;
     
     double *dfb_vc_record_real = Elem->dfb_vc_record;
     double *dfb_vc_record_imag = Elem->dfb_vc_record + dfb_recordsize;
@@ -277,7 +274,7 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                 update_vgen(vcav_set, vgen_arr, vcav_meas, gain[0], gain[1], VoltDelay, PhaseDelay, delay, open);
             }
             else{
-                // If FBMode=PROP_INTEGRAL or FBMode=DFB
+                // If FBMode=PROP_INTEGRAL or FBMode=PI_DFB
                 if(pil_init[0]==0){
                     // The PI loop must be initialised in all cases
                     init_PIL(vgen, gen_phase, psi, rshunt, vbeam_set,
@@ -289,6 +286,15 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                              diff_record_real, diff_record_imag,
                              I_record, FFconst, IIRcoef, IIRout, samplestart);
                     pil_init[0] = 1.0;
+                    if(fbmode==3){
+                        // as mbtrack2: ig_phasor_record = ig_phasor after PI init,
+                        // and the DFB must be re-initialised on top of it
+                        for(i=0;i<ring_harmn;i++){
+                            ig_phasor_record_real[i] = ig_phasor_real[i];
+                            ig_phasor_record_imag[i] = ig_phasor_imag[i];
+                        }
+                        dfb_init[0] = 0.0;
+                    }
                 }
 
                 set_cavity_record_phasor_array(vbunch,
@@ -296,14 +302,13 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                                                generator_phasor_record_real, generator_phasor_record_imag,
                                                ring_harmn); 
 
-                if(dfb_init[0]==0 && fbmode>=3){
+                if(dfb_init[0]==0 && fbmode==3){
                     // if DFB is used then initialise it
                     init_DFB(vbunch,
                              cavity_phasor_record_real, cavity_phasor_record_imag,
                              ig_phasor_real, ig_phasor_imag,
                              ig_phasor_record_real, ig_phasor_record_imag,                                
                              dfb_ig_phasor_real, dfb_ig_phasor_imag,
-                             dfb_ig_phasor_record_real, dfb_ig_phasor_record_imag,
                              dfb_vc_record_real, dfb_vc_record_imag,
                              dfb_vc_previous_real, dfb_vc_previous_imag,
                              dfb_samplestart, FF, dfb_samplenum,
@@ -313,13 +318,9 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                     dfb_init[0] = 1.0;
                 }
 
-                if(fbmode==3){
-                    // if DFB only must have open=True for the PI loop.
-                    // Here we force it just to be sure. 
-                    open = true;
-                }
-                
-                // The PIL must be run, even if you only want the DFB.
+                // With the DFB, the PI loop only computes ig_phasor (as
+                // mbtrack2's track(False)); Ig2Vg is applied once in track_DFB.
+                int pil_open = (fbmode==3) ? 1 : open;
                 track_PIL(vc_previous_real, vc_previous_imag,
                           cavity_phasor_record_real, cavity_phasor_record_imag,
                           ig_phasor_real, ig_phasor_imag,
@@ -332,13 +333,12 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                           IIRout, IIRcoef,
                           every,
                           psi, rshunt,
-                          open
+                          pil_open
                           );    
                           
-                if(fbmode>=3){
+                if(fbmode==3){
                     track_DFB(dfb_vc_record_real, dfb_vc_record_imag,
                               dfb_ig_phasor_real, dfb_ig_phasor_imag,
-                              dfb_ig_phasor_record_real, dfb_ig_phasor_record_imag, 
                               generator_phasor_record_real, generator_phasor_record_imag,                              
                               ig_phasor_real, ig_phasor_imag,
                               ig_phasor_record_real, ig_phasor_record_imag,
@@ -348,7 +348,7 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                               dfb_gain, dfb_recordsize, dfb_every,
                               psi, rshunt, 
                               filling_time, kloss, T1,
-                              vgen_arr, dfb_open,
+                              vgen_arr, open, dfb_open,
                               dfb_phase_shift_relative,
                               ring_harmn);
                 }
@@ -424,7 +424,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         double *dfb_vc_record;
         long dfb_delay, dfb_samplenum, dfb_every, dfb_recordsize;
         double *dfb_ig_phasor;
-        double *dfb_ig_phasor_record;
         /*attributes for RF cavity*/
         Length=atGetDouble(ElemData,"Length"); check_error();
         Frequency=atGetDouble(ElemData,"Frequency"); check_error();
@@ -457,7 +456,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         ts=atGetDouble(ElemData,"_ts"); check_error();
         
         openloop=atGetLong(ElemData,"OpenLoop"); check_error();
-        dfb_openloop=atGetLong(ElemData,"DFB_OpenLoop"); check_error();
+        dfb_openloop=atGetOptionalLong(ElemData,"DFB_OpenLoop",0); check_error();
         /*optional attributes*/        
         delay=atGetOptionalLong(ElemData,"_delay",1); check_error();
         
@@ -470,8 +469,8 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         ff=atGetOptionalLong(ElemData,"FF",1); check_error();
         recordsize=atGetOptionalLong(ElemData,"_recordsize",1); check_error();
 
-        dfb_gain=atGetOptionalDouble(ElemData,"_DFB_Gain",1); check_error();
-        dfb_phaseshift=atGetOptionalDouble(ElemData,"_DFB_phase_shift",1); check_error();
+        dfb_gain=atGetOptionalDouble(ElemData,"DFB_Gain",0.0); check_error();
+        dfb_phaseshift=atGetOptionalDouble(ElemData,"DFB_PhaseShift",0.0); check_error();
         dfb_delay=atGetOptionalLong(ElemData,"_DFB_delay",1); check_error();
         dfb_every=atGetOptionalLong(ElemData,"_DFB_every",1); check_error();
         dfb_samplenum=atGetOptionalLong(ElemData,"_DFB_samplenum",1); check_error();        
@@ -480,7 +479,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         dfb_vc_previous=atGetOptionalDoubleArray(ElemData,"_DFB_vc_previous"); check_error();
         dfb_vc_record=atGetOptionalDoubleArray(ElemData,"_DFB_vc_record"); check_error();        
         dfb_ig_phasor=atGetOptionalDoubleArray(ElemData,"_DFB_ig_phasor"); check_error();        
-        dfb_ig_phasor_record=atGetOptionalDoubleArray(ElemData,"_DFB_ig_phasor_record"); check_error();        
         dfb_init=atGetOptionalDoubleArray(ElemData,"_DFB_init"); check_error();        
 
                 
@@ -584,7 +582,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->dfb_recordsize=dfb_recordsize;
         Elem->dfb_samplenum=dfb_samplenum;
         Elem->dfb_ig_phasor=dfb_ig_phasor;
-        Elem->dfb_ig_phasor_record=dfb_ig_phasor_record;
     }
     energy = atEnergy(Param->energy, Elem->Energy); check_error();
 
@@ -596,7 +593,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     if(Elem->cavitymode==0 || Elem->cavitymode>=4){
         atError("Unknown cavitymode provided."); check_error();
     } 
-    if(Elem->fbmode>=5){
+    if(Elem->fbmode>=4){
         atError("Unknown fbmode provided."); check_error();
     } 
 
@@ -662,7 +659,6 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       double *dfb_vc_record;
       long dfb_delay, dfb_samplenum, dfb_recordsize, dfb_every;
       double *dfb_ig_phasor;
-      double *dfb_ig_phasor_record;
       
       /*attributes for RF cavity*/
       Length=atGetDouble(ElemData,"Length"); check_error();
@@ -693,7 +689,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       phis=atGetDouble(ElemData,"_phis"); check_error();
       ts=atGetDouble(ElemData,"_ts"); check_error();
       openloop=atGetLong(ElemData,"OpenLoop"); check_error();
-      dfb_openloop=atGetLong(ElemData,"DFB_OpenLoop"); check_error();
+      dfb_openloop=atGetOptionalLong(ElemData,"DFB_OpenLoop",0); check_error();
       
       /*optional attributes*/
       Energy=atGetOptionalDouble(ElemData,"Energy",0.0); check_error();
@@ -729,9 +725,8 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       dfb_vc_record=atGetOptionalDoubleArray(ElemData,"_DFB_vc_record"); check_error();        
       dfb_init=atGetOptionalDoubleArray(ElemData,"_DFB_init"); check_error();        
       dfb_ig_phasor=atGetOptionalDoubleArray(ElemData,"_DFB_ig_phasor"); check_error();
-      dfb_ig_phasor_record=atGetOptionalDoubleArray(ElemData,"_DFB_ig_phasor_record"); check_error();
-      dfb_gain=atGetOptionalDouble(ElemData,"_DFB_Gain",1); check_error();
-      dfb_phaseshift=atGetOptionalDouble(ElemData,"_DFB_Phase_Shift",1); check_error();
+      dfb_gain=atGetOptionalDouble(ElemData,"DFB_Gain",0.0); check_error();
+      dfb_phaseshift=atGetOptionalDouble(ElemData,"DFB_PhaseShift",0.0); check_error();
       
       
         
@@ -814,7 +809,6 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       Elem->dfb_recordsize=dfb_recordsize;
       Elem->dfb_samplenum=dfb_samplenum;
       Elem->dfb_ig_phasor=dfb_ig_phasor;
-      Elem->dfb_ig_phasor_record=dfb_ig_phasor_record;
       Elem->dfb_gain=dfb_gain;
       Elem->dfb_phaseshift=dfb_phaseshift;
       
@@ -834,7 +828,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
   else if (nrhs == 0)
   {   /* return list of required fields */
 
-      plhs[0] = mxCreateCellMatrix(28,1);
+      plhs[0] = mxCreateCellMatrix(27,1);
       mxSetCell(plhs[0],0,mxCreateString("Length"));
       mxSetCell(plhs[0],1,mxCreateString("Energy"));
       mxSetCell(plhs[0],2,mxCreateString("Frequency"));
@@ -861,12 +855,11 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       mxSetCell(plhs[0],23,mxCreateString("_phis"));
       mxSetCell(plhs[0],24,mxCreateString("_ts"));
       mxSetCell(plhs[0],25,mxCreateString("OpenLoop"));
-      mxSetCell(plhs[0],26,mxCreateString("DFB_OpenLoop"));      
-      mxSetCell(plhs[0],27,mxCreateString("TunerGain"));
+      mxSetCell(plhs[0],26,mxCreateString("TunerGain"));
                                 
       if(nlhs>1) /* optional fields */
       {
-          plhs[1] = mxCreateCellMatrix(36,1);
+          plhs[1] = mxCreateCellMatrix(37,1);
           mxSetCell(plhs[1],0,mxCreateString("TimeLag"));
           mxSetCell(plhs[1],1,mxCreateString("ZCuts"));
           mxSetCell(plhs[1],2,mxCreateString("TunerOffset"));
@@ -901,9 +894,9 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
           mxSetCell(plhs[1],31,mxCreateString("_DFB_vc_previous"));
           mxSetCell(plhs[1],32,mxCreateString("_DFB_vc_record"));          
           mxSetCell(plhs[1],33,mxCreateString("_DFB_ig_phasor"));
-          mxSetCell(plhs[1],34,mxCreateString("_DFB_ig_phasor_record"));             
-          mxSetCell(plhs[1],35,mxCreateString("_DFB_Gain"));   
-          mxSetCell(plhs[1],36,mxCreateString("_DFB_Phase_Shift"));   
+          mxSetCell(plhs[1],34,mxCreateString("DFB_Gain"));
+          mxSetCell(plhs[1],35,mxCreateString("DFB_PhaseShift"));
+          mxSetCell(plhs[1],36,mxCreateString("DFB_OpenLoop"));
       }
   }
   else

@@ -84,7 +84,6 @@ void init_DFB(double *vbunch,
               double *ig_phasor_real, double *ig_phasor_imag,
               double *ig_phasor_record_real, double *ig_phasor_record_imag,              
               double *dfb_ig_phasor_real, double *dfb_ig_phasor_imag,
-              double *dfb_ig_phasor_record_real, double *dfb_ig_phasor_record_imag,
               double *dfb_vc_record_real, double *dfb_vc_record_imag,
               double *dfb_vc_previous_real, double *dfb_vc_previous_imag,
               long *dfb_samplestart, bool FF, double dfb_samplenum,
@@ -167,7 +166,7 @@ void init_DFB(double *vbunch,
         dfb_vg = dfb_gain * vc_tmp * phase_shift_ri;
         ig_phasor_tmp = Vg2Ig(dfb_vg, psi, rshunt); 
         dfb_ig_phasor_real[idx] = creal(ig_phasor_tmp);
-        dfb_ig_phasor_imag[idx+ring_harmn] = cimag(ig_phasor_tmp);
+        dfb_ig_phasor_imag[idx] = cimag(ig_phasor_tmp);
         ig_phasor_real[idx] = ig_phasor_record_real[idx] - dfb_ig_phasor_real[idx];
         ig_phasor_imag[idx] = ig_phasor_record_imag[idx] - dfb_ig_phasor_imag[idx];
 
@@ -176,6 +175,7 @@ void init_DFB(double *vbunch,
     if(tmp==0.0){
         vc_tmp = vc_phasor;
     }else{
+        vc_tmp = 0.0;
         for(idx=0;idx<ring_harmn;idx++){
             vc_tmp += (cavity_phasor_record_real[idx] + _Complex_I * cavity_phasor_record_imag[idx])/ring_harmn; 
         }
@@ -192,8 +192,14 @@ void init_DFB(double *vbunch,
     }
         
     dfb_samplestart[0] = 0;
-    FFconst[0] = FF ? creal(ig_phasor_tmp) : 0.0;
-    FFconst[1] = FF ? cimag(ig_phasor_tmp) : 0.0;    
+    FFconst[0] = 0.0;
+    FFconst[1] = 0.0;
+    if(FF){
+        for(idx=0;idx<ring_harmn;idx++){
+            FFconst[0] += ig_phasor_real[idx] / ring_harmn;
+            FFconst[1] += ig_phasor_imag[idx] / ring_harmn;
+        }
+    }
 }
 
 void set_cavity_record_phasor_array(double *vbunch, 
@@ -481,7 +487,6 @@ void track_PIL(double *vc_previous_real, double *vc_previous_imag,
 
 void track_DFB(double *dfb_vc_record_real, double *dfb_vc_record_imag,
                double *dfb_ig_phasor_real, double *dfb_ig_phasor_imag,
-               double *dfb_ig_phasor_record_real, double *dfb_ig_phasor_record_imag,
                double *generator_phasor_record_real, double *generator_phasor_record_imag,
                double *ig_phasor_real, double *ig_phasor_imag,
                double *ig_phasor_record_real, double *ig_phasor_record_imag,
@@ -491,7 +496,7 @@ void track_DFB(double *dfb_vc_record_real, double *dfb_vc_record_imag,
                double dfb_gain, int dfb_recordsize, int dfb_every,
                double psi, double RL, 
                double filling_time, double kloss, double T1,
-               double *vgen_arr, bool dfb_open,
+               double *vgen_arr, bool open, bool dfb_open,
                double dfb_phase_shift_relative,
                int ring_harmn){
     /*
@@ -539,11 +544,11 @@ void track_DFB(double *dfb_vc_record_real, double *dfb_vc_record_imag,
                             dfb_samplenum, ibucket);
     }
     
-    roll_array(dfb_ig_phasor_real, dfb_recordsize, 1);
-    roll_array(dfb_ig_phasor_imag, dfb_recordsize, 1);
+    roll_array(dfb_ig_phasor_real, ring_harmn, 1);
+    roll_array(dfb_ig_phasor_imag, ring_harmn, 1);
     
     for(index=dfb_samplestart[0];index<ring_harmn;index+=dfb_every){
-        dfb_vc_rec = dfb_vc_record_real[dfb_recordsize] + _Complex_I * dfb_vc_record_imag[dfb_recordsize];
+        dfb_vc_rec = dfb_vc_record_real[dfb_recordsize-1] + _Complex_I * dfb_vc_record_imag[dfb_recordsize-1];
         dfb_vg = dfb_gain * dfb_vc_rec * phase_shift_ri;
 
         ig_phasor_tmp = Vg2Ig(dfb_vg, psi, RL);
@@ -576,13 +581,16 @@ void track_DFB(double *dfb_vc_record_real, double *dfb_vc_record_imag,
     update_vc_previous(dfb_vc_previous_real, dfb_vc_previous_imag,
                        dfb_samplenum, ring_harmn,
                        cavity_phasor_record_real, cavity_phasor_record_imag);
-    for(idx=0;idx<dfb_recordsize;idx++){
-        ig_phasor_record_real[idx] = ig_phasor_real[idx] + dfb_ig_phasor_real[idx];
-        ig_phasor_record_imag[idx] = ig_phasor_imag[idx] + dfb_ig_phasor_imag[idx];
-    
+    for(idx=0;idx<ring_harmn;idx++){
+        ig_phasor_record_real[idx] = ig_phasor_real[idx];
+        ig_phasor_record_imag[idx] = ig_phasor_imag[idx];
+        if(dfb_open==0){
+            ig_phasor_record_real[idx] += dfb_ig_phasor_real[idx];
+            ig_phasor_record_imag[idx] += dfb_ig_phasor_imag[idx];
+        }
     }
 
-    if(dfb_open==0){
+    if(open==0){
         Ig2Vg(generator_phasor_record_real, generator_phasor_record_imag,
               ig_phasor_record_real, ig_phasor_record_imag,
               filling_time, psi,

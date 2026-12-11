@@ -44,16 +44,15 @@ class FeedbackMode(IntEnum):
     the error is corrected with Gain[0] (proportional) and Gain[1]
     (integral) after Delay buckets.
     
-    FeedbackMode.DFB is Direct Feedback
-    
-    FeedbackMode.PI_DFB is both the Proportional Integral Loop and the 
-    Direct Feedback. 
+    FeedbackMode.PI_DFB is the PROP_INTEGRAL loop combined with a Direct
+    RF Feedback (DFB) acting on the generator current, as in mbtrack2's
+    DirectFeedback. The PI loop is always active: to use the DFB alone,
+    set Gain=[0, 0], so the PI part reduces to the feedforward constant.
     """
 
     PROP = 1
     PROP_INTEGRAL = 2
-    DFB = 3
-    PI_DFB = 4
+    PI_DFB = 3
 
 
 def add_beamloading(
@@ -87,7 +86,7 @@ def add_beamloading(
                     beam loading elements. Otherwise, modify ring in-place
         cavitymode (CavityMode):     Define PASSIVE or ACTIVE cavity
         fbmode (FeedbackMode):  Feedback mode of an ACTIVE cavity, PROP
-                (default) or PROP_INTEGRAL
+                (default), PROP_INTEGRAL or PI_DFB
         buffersize (int):  Size of the history buffer for vbeam, vgen, vbunch
                 (default 0)
 
@@ -184,6 +183,8 @@ class BeamLoadingElement(RFCavity, Collective):
         FF=bool,
         OpenLoop=bool,
         DFB_OpenLoop=bool,
+        DFB_Gain=float,
+        DFB_PhaseShift=float,
         _beta=float,
         _wakefact=float,
         _nslice=int,
@@ -234,7 +235,7 @@ class BeamLoadingElement(RFCavity, Collective):
             fbmode:          Feedback mode of an ACTIVE cavity. PROP (default)
                 takes only the proportional component, compared to
                 PROP_INTEGRAL which takes the Proportional and Integral
-                parts.
+                parts. PI_DFB adds a Direct RF Feedback to PROP_INTEGRAL.
 
         Keyword Arguments:
             Nslice (int):       Number of slices per bunch. Default: 101
@@ -290,9 +291,18 @@ class BeamLoadingElement(RFCavity, Collective):
             OpenLoop (bool): Do you want to apply the changes or just monitor?
                 Only the PROP or PROP_INTEGRAL loop is opened, the tuner
                 is controlled by TunerGain.
-            DFB_OpenLoop (bool)
-            DFB_Gain (float): DFB Gain
-            DFB_Phase_Shift (float): DFB Phase Shift [rad]
+                For PI_DFB, the generator is not updated at all.
+            DFB_OpenLoop (bool): For PI_DFB, compute the DFB generator
+                current but do not apply it. Default False.
+            DFB_Gain (float): Gain of the Direct RF Feedback. Default 0.
+            DFB_PhaseShift (float): Phase shift of the DFB [rad]. The phase
+                applied is psi - DFB_PhaseShift. Default 0.
+            DFB_Delay (int): Loop delay of the DFB [buckets].
+                Default: Delay.
+            DFB_Every (int): Sampling and clock period of the DFB [buckets].
+                Default: Every.
+            DFB_SampleNum (int): Number of buckets over which the cavity
+                voltage is averaged for the DFB. Default: SampleNum.
         Returns:
             bl_elem (Element): beam loading element
         """
@@ -374,7 +384,7 @@ class BeamLoadingElement(RFCavity, Collective):
 
         # Initialise DFB Parameters
         self.DFB_Gain = kwargs.pop("DFB_Gain", 0.0)
-        self.DFB_Phase_Shift = kwargs.pop("DFB_PhaseShift", 0.0)
+        self.DFB_PhaseShift = kwargs.pop("DFB_PhaseShift", 0.0)
         self._DFB_delay, self._DFB_every, self._DFB_samplenum = self._check_fb_params(
             kwargs.pop("DFB_Delay", self._delay), kwargs.pop("DFB_Every", self._every), kwargs.pop("DFB_SampleNum", self._samplenum)
         )
@@ -638,7 +648,6 @@ class BeamLoadingElement(RFCavity, Collective):
         self._DFB_vc_record = np.zeros((self._DFB_recordsize, 2), order="F")
 
         self._DFB_ig_phasor = np.zeros((self.ring_harmonic_number, 2), order='F')
-        self._DFB_ig_phasor_record = np.zeros((self.ring_harmonic_number, 2), order='F')
         
         self._DFB_init = np.zeros(1)
 
@@ -660,31 +669,20 @@ class BeamLoadingElement(RFCavity, Collective):
         """Loop delay of DFB in buckets."""
         return self._DFB_delay
 
-    @Delay.setter
+    @DFB_Delay.setter
     def DFB_Delay(self, value):
         self._DFB_delay, self._DFB_every, self._DFB_samplenum = self._check_fb_params(
             int(value), self._DFB_every, self._DFB_samplenum
         )
-        self._init_fb_buffers()
+        self._init_dfb_buffers()
 
-    @property
-    def DFB_Phase_Shift(self) -> float:
-        """Return DFB phase shift."""
-        return self._DFB_Phase_Shift
-
-    @DFB_Phase_Shift.setter
-    def DFB_Phase_Shift(self, value: float):
-        """Set DFB_phase_shift"""
-        self._DFB_Phase_Shift = value
-
-    
     @property
     def phase_shift(self) -> float:
         """
         Return phase shift applied to DFB.
         Defined as self.cav_res.psi - self.DFB_phase_shift.
         """
-        return self.Vgen[2] - self.DFB_Phase_Shift
+        return self.Vgen[2] - self.DFB_PhaseShift
 
     @property
     def DFB_psi(self) -> float:
@@ -698,7 +696,7 @@ class BeamLoadingElement(RFCavity, Collective):
             phase_cavity = np.mean(self._cavity_phasor_record,axis=0)
             phase_cavity = np.angle(phase_cavity[0] + 1j*phase_cavity[1])
             
-            phase_generator = np.mean(self._ig_phasor, axis=0)
+            phase_generator = np.mean(self._ig_phasor_record, axis=0)
             phase_generator = np.angle(phase_generator[0] +1j*phase_generator[1])
             value = (phase_cavity - phase_generator)                     
         return value
@@ -713,7 +711,7 @@ class BeamLoadingElement(RFCavity, Collective):
         """
         value = None
         if self._DFB_init:
-            mean_ig_phasor = np.mean(self._ig_phasor, axis=0)
+            mean_ig_phasor = np.mean(self._ig_phasor_record, axis=0)
             mean_ig_phasor = mean_ig_phasor[0] + 1j*mean_ig_phasor[1]
                     
             mean_dfb_phasor = np.mean(self._DFB_ig_phasor, axis=0)
@@ -732,7 +730,7 @@ class BeamLoadingElement(RFCavity, Collective):
         """
         value = None
         if self._DFB_init:
-            mean_ig_phasor = np.mean(self._ig_phasor, axis=0)
+            mean_ig_phasor = np.mean(self._ig_phasor_record, axis=0)
             mean_ig_phasor = mean_ig_phasor[0] + 1j*mean_ig_phasor[1]
                     
             mean_dfb_phasor = np.mean(self._DFB_ig_phasor, axis=0)
@@ -776,7 +774,7 @@ class BeamLoadingElement(RFCavity, Collective):
         self._DFB_delay, self._DFB_every, self._DFB_samplenum = self._check_fb_params(
             self._DFB_delay, int(value), self._DFB_samplenum
         )
-        self._init_fb_buffers()
+        self._init_dfb_buffers()
         
 
     @property
@@ -801,7 +799,7 @@ class BeamLoadingElement(RFCavity, Collective):
         self._DFB_delay, self._DFB_every, self._DFB_samplenum = self._check_fb_params(
             self._DFB_delay, self._DFB_every, int(value)
         )
-        self._init_fb_buffers()
+        self._init_dfb_buffers()
 
     @property
     def VoltDelay(self):
