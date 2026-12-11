@@ -758,13 +758,15 @@ class BeamLoadingElement(RFCavity, Collective):
     @property
     def DFB_Rs(self) -> float:
         """
-        Return the shunt impedance of the DFB in [ohm].
+        Return the unloaded shunt impedance with the DFB in [ohm]
+        (same definition as mbtrack2). Diagnostic only, not used by the
+        feedback. Divide by (1 + CavityBeta) for the loaded value.
 
         Eq. (15) of [1].
         """
         value = None
         if self._DFB_init:
-            value =  self.Rshunt / (1 + self.DFB_gamma * np.cos(self.DFB_psi))
+            value = self.Rshunt_unloaded / (1 + self.DFB_gamma * np.cos(self.DFB_psi))
         return value
 
     @property
