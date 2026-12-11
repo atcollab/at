@@ -53,8 +53,14 @@ def get_acceptance(
         planes:         max. dimension 2, Plane(s) to scan for the acceptance.
           Allowed values are: ``'x'``, ``'px'``, ``'y'``,
           ``'py'``, ``'dp'``, ``'ct'``
-        npoints:        (len(planes),) array: number of points in each
-          dimension
+        npoints:        (len(planes),) array: grid sampling. Its meaning
+          depends on ``grid_mode``:
+
+          * :py:attr:`GridMode.CARTESIAN/RADIAL/FLOODFILL <.GridMode.RADIAL>`:
+            number of points in each dimension
+          * :py:attr:`.GridMode.RECURSIVE`: for 2D, a tuple
+            (radial resolution divisor, number of angles); for 1D, the
+            radial resolution divisor
         amplitudes:     (len(planes),) array: set the search range:
 
           * :py:attr:`GridMode.CARTESIAN/RADIAL <.GridMode.RADIAL>`:
@@ -246,8 +252,11 @@ def get_1d_acceptance(
           * :py:attr:`.GridMode.CARTESIAN`: full [:math:`\:x, y\:`] grid
           * :py:attr:`.GridMode.RADIAL`: full [:math:`\:r, \theta\:`] grid
           * :py:attr:`.GridMode.RECURSIVE`: radial recursive search
+          * :py:attr:`.GridMode.FLOODFILL`: cartesian search from exterior
+             region to stable boundary. Only wiht at.MPMode.CPU tracking
         use_mp:         Flag to activate CPU or GPU multiprocessing
           (default: False). In case multiprocessing is not enabled,
+          and the grid_mode is other than at.GridMode.FLOODFILL,
           ``grid_mode`` is forced to :py:attr:`.GridMode.RECURSIVE`
           (most efficient in single core)
         gpu_pool:       List of GPU id to use when use_mp is
@@ -285,9 +294,10 @@ def get_1d_acceptance(
          full parallelization.
     """
     if not use_mp:
-        if verbose:
-            print("No parallel calculation selected, force to GridMode.RECURSIVE")
-        grid_mode = GridMode.RECURSIVE
+        if grid_mode != GridMode.FLOODFILL:
+            if verbose:
+                print("No parallel calculation selected, force to GridMode.RECURSIVE")
+            grid_mode = GridMode.RECURSIVE
     assert len(np.atleast_1d(plane)) == 1, "1D acceptance: single plane required"
     assert np.isscalar(resolution), "1D acceptance: scalar args required"
     assert np.isscalar(amplitude), "1D acceptance: scalar args required"

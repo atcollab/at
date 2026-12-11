@@ -74,14 +74,14 @@ static void GWigPass_4th(struct gwig *pWig, double *X)
 
 #define second 2
 #define fourth 4
-void GWigSymplecticPass(double *r, double gamma, double Ltot, double Lw,
+void GWigSymplecticPass(double *r, double gamma, double mass_ratio, double charge, double Ltot, double Lw,
             double Bmax, int Nstep, int Nmeth, int NHharm, int NVharm,
             double *By, double *Bx, double *T1, double *T2,
             double *R1, double *R2, int num_particles)
 {
     struct gwig pWig;
     /* Energy is defined in the lattice in eV but GeV is used by the gwig code. */
-    GWigInit2(&pWig, gamma,Ltot, Lw, Bmax, Nstep, Nmeth, NHharm, NVharm,0, 0, By,Bx,T1,T2,R1,R2);
+    GWigInit2(&pWig, gamma, mass_ratio, charge, 0.0, Ltot, Lw, Bmax, Nstep, Nmeth, NHharm, NVharm,0, 0, By,Bx,T1,T2,R1,R2);
 
     for (int c = 0;c<num_particles;c++) {
         double *r6 = r+c*6;
@@ -165,7 +165,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     }
     gamma = atGamma(Param->energy, Elem->Energy, Param->rest_energy); check_error();
 
-    GWigSymplecticPass(r_in, gamma, Elem->Length, Elem->Lw, Elem->Bmax,
+    GWigSymplecticPass(r_in, gamma, atMassRatio(Param->rest_energy), Param->charge, Elem->Length, Elem->Lw, Elem->Bmax,
             Elem->Nstep, Elem->Nmeth, Elem->NHharm, Elem->NVharm,
             Elem->By, Elem->Bx, Elem->T1, Elem->T2, Elem->R1, Elem->R2,
             num_particles);
@@ -221,7 +221,7 @@ void mexFunction(       int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs
         Gamma = atGamma(Energy, Energy, rest_energy);
         r_in = mxGetDoubles(plhs[0]);
 
-        GWigSymplecticPass(r_in, Gamma, Ltot, Lw, Bmax, Nstep, Nmeth, NHharm,
+        GWigSymplecticPass(r_in, Gamma, atMassRatio(rest_energy), charge, Ltot, Lw, Bmax, Nstep, Nmeth, NHharm,
             NVharm, By, Bx, T1, T2, R1, R2, num_particles);
     }
     else if (nrhs == 0) {

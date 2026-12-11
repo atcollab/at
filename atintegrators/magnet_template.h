@@ -1,6 +1,7 @@
 #include "atconstants.h"
 #include "atelem.c"
 #include "atlalib.c"
+#include "atvelocity.h"
 #include "integrators.h"
 
 #ifndef CHECK_NSTEPS
@@ -51,6 +52,12 @@ struct elem
 #endif /*E2_DIPOLE*/
 };
 
+static int default_nb_kicks(double l, double h, double *polya, double *polyb)
+{
+//    return 42;
+    return (KICKS_PER_STEP == 7) ? 42 : 30;
+}
+
 static void magnet(double *r, double le, double bending_angle,
     double *A, double *B,
     int max_order, int num_int_steps,
@@ -74,10 +81,16 @@ static void magnet(double *r, double le, double bending_angle,
 #endif
 #if defined(RADIATION)
     double gamma0,
+    double invbetagamma2,
+    double mass_ratio,
+    double charge2,
     double *bdiff,
 #endif
 #if defined(QUANTUM)
     double gamma0,
+    double invbetagamma2,
+    double mass_ratio,
+    double charge2,
     pcg32_random_t *rng,
 #endif
     int num_particles
@@ -85,9 +98,17 @@ static void magnet(double *r, double le, double bending_angle,
 {
     double irho = bending_angle / le;
 
+    #if defined(RADIATION) || defined(QUANTUM)
+    /* Inside the element, momenta are relative to scaling*P0 */
+    if (scaling != 1.0) {
+        gamma0 = sqrt(1.0 + scaling*scaling*(gamma0*gamma0 - 1.0));
+        invbetagamma2 /= scaling*scaling;
+    }
+    double betagamma0 = gamma0/sqrt(1.0 + invbetagamma2);
+    #endif
     #ifdef RADIATION
-    double rad_const = RAD_CONST*pow(gamma0, 3);
-    double diff_const = DIF_CONST*pow(gamma0, 5);
+    double rad_const = RAD_CONST*charge2*mass_ratio*pow(betagamma0, 3);
+    double diff_const = DIF_CONST*charge2*mass_ratio*mass_ratio*pow(betagamma0, 5);
     #else
     double *bdiff = NULL;
     #endif
@@ -145,6 +166,21 @@ static void magnet(double *r, double le, double bending_angle,
 
             /* Check for change of reference momentum */
             if (scaling != 1.0) ATChangePRef(r6, 1.0/scaling);
+
+            #ifdef DIFFUSION
+            /* The diffusion matrix goes through the exit transformations */
+            if (bdiff) {
+                if (R2) ATsandwichmmt(R2, bdiff);
+                if (scaling != 1.0) {   /* Jacobian of ATChangePRef(r6, 1/scaling) */
+                    const int pidx[3] = {px_, py_, delta_};
+                    for (int k = 0; k < 3; k++)
+                        for (int m = 0; m < 6; m++) {
+                            bdiff[pidx[k] + 6*m] *= scaling;
+                            bdiff[m + 6*pidx[k]] *= scaling;
+                        }
+                }
+            }
+            #endif
         }
     }
 }
@@ -165,7 +201,12 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         #else
         double Energy=0.0;
         #endif
-        int NumIntSteps=atGetOptionalLong(ElemData,"NumIntSteps", DEFAULT_NUM_INT_STEPS); check_error();
+        int NumIntSteps=atGetOptionalLong(ElemData,"NumIntSteps", 0); check_error();
+        if (NumIntSteps == 0) {
+            int def_nb_k = default_nb_kicks(Length, 0.0, PolynomA, PolynomB);
+            div_t dvt = div(def_nb_k-1, KICKS_PER_STEP);
+            NumIntSteps = dvt.quot + 1;
+        }
         double Scaling=atGetOptionalDouble(ElemData,"FieldScaling",1.0); check_error();
         int FringeQuadEntrance=atGetOptionalLong(ElemData,"FringeQuadEntrance",0); check_error(); \
         int FringeQuadExit=atGetOptionalLong(ElemData,"FringeQuadExit",0); check_error();
@@ -202,6 +243,9 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     }
     #if defined(RADIATION) || defined(QUANTUM)
     double gamma0 = atGamma(Param->energy, Elem->Energy, Param->rest_energy); check_error();
+    double invbetagamma2 = atInvBetaGamma2(atEnergy(Param->energy, Elem->Energy), Param->rest_energy);
+    double mass_ratio = atMassRatio(Param->rest_energy);
+    double charge2 = Param->charge*Param->charge;
     #ifdef DIFFUSION
     double *bdiff = Param->bdiff;
     #elif defined RADIATION
@@ -229,10 +273,16 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
 #endif /* E2_DIPOLE */
 #if defined(RADIATION)
                 gamma0,
+                invbetagamma2,
+                mass_ratio,
+                charge2,
                 bdiff,
 #endif /* RADIATION */
 #if defined(QUANTUM)
                 gamma0,
+                invbetagamma2,
+                mass_ratio,
+                charge2,
                 Param->thread_rng,
 #endif /* QUANTUM */
                 num_particles);
@@ -259,7 +309,12 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         int MaxOrder=atGetLong(ElemData,"MaxOrder"); check_error();
         MAGNET_ARGUMENTS
         /*optional fields*/
-        int NumIntSteps=atGetOptionalLong(ElemData,"NumIntSteps", DEFAULT_NUM_INT_STEPS); check_error();
+        int NumIntSteps=atGetOptionalLong(ElemData,"NumIntSteps", 0); check_error();
+        if (NumIntSteps == 0) {
+            int def_nb_k = default_nb_kicks(Length, 0.0, PolynomA, PolynomB);
+            div_t dvt = div(def_nb_k-1, KICKS_PER_STEP);
+            NumIntSteps = dvt.quot + 1;
+        }
         double Scaling=atGetOptionalDouble(ElemData,"FieldScaling",1.0); check_error();
         int FringeQuadEntrance=atGetOptionalLong(ElemData,"FringeQuadEntrance",0); check_error(); \
         int FringeQuadExit=atGetOptionalLong(ElemData,"FringeQuadExit",0); check_error();
@@ -284,6 +339,9 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         double charge = -1.0;
         if (nrhs > 2) atProperties(prhs[2], &Energy, &rest_energy, &charge);
         double gamma0 = atGamma(Energy, Energy, rest_energy);
+        double invbetagamma2 = atInvBetaGamma2(Energy, rest_energy);
+        double mass_ratio = atMassRatio(rest_energy);
+        double charge2 = charge*charge;
         #endif
 
         magnet(r_in, Length, BendingAngle, PolynomA, PolynomB,
@@ -304,10 +362,16 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         #endif
         #if defined(RADIATION)
             gamma0,
+            invbetagamma2,
+            mass_ratio,
+            charge2,
             NULL,
         #endif
         #if defined(QUANTUM)
             gamma0,
+            invbetagamma2,
+            mass_ratio,
+            charge2,
             &pcg32_global,
         #endif
             num_particles);

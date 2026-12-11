@@ -13,6 +13,7 @@
 #include <mpi.h>
 #endif /* MPI */
 #include "attypes.h"
+#include "atvelocity.h"
 #include <stdbool.h> 
 #include <math.h>
 #include <float.h>
@@ -326,6 +327,21 @@ void set_current_fillpattern(PyArrayObject *bspos, PyArrayObject *bcurrents,
     }
 }
 
+/* Length of an element, 0 if it has no Length attribute */
+static double get_length(PyObject *element)
+{
+    double length = 0.0;
+    PyObject *pylength = PyObject_GetAttrString(element, "Length");
+    if (pylength) {
+        length = PyFloat_AsDouble(pylength);
+        Py_DECREF(pylength);
+    }
+    else {
+        PyErr_Clear();
+    }
+    return length;
+}
+
 /*
  * Parse the arguments to atpass, set things up, and execute.
  * Arguments:
@@ -354,6 +370,7 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
     PyArrayObject *refs;
     PyObject *rout;
     double *drin, *drout;
+    double invbetagamma2;
     PyObject *xnturn = NULL;
     PyObject *xnelem = NULL;
     PyObject *xlost = NULL;
@@ -484,7 +501,6 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
         integrator = integrator_list;
         pyintegrator = pyintegrator_list;
         for (elem_index = 0; elem_index < num_elements; elem_index++) {
-            PyObject *pylength;
             PyObject *el = PyList_GET_ITEM(lattice, elem_index);
             PyObject *PyPassMethod = PyObject_GetAttrString(el, "PassMethod");
             double length;
@@ -492,15 +508,7 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
             LibraryListPtr = get_track_function(PyUnicode_AsUTF8(PyPassMethod));
             Py_DECREF(PyPassMethod);
             if (!LibraryListPtr) return NULL;  /* No trackFunction for the given PassMethod: RuntimeError */
-            pylength = PyObject_GetAttrString(el, "Length");
-            if (pylength) {
-                length = PyFloat_AsDouble(pylength);
-                Py_XDECREF(pylength);
-            }
-            else {
-                length = 0.0;
-                PyErr_Clear();
-            }
+            length = get_length(el);
             lattice_length += length;
             *integrator++ = LibraryListPtr->FunctionHandle;
             *pyintegrator++ = LibraryListPtr->PyFunctionHandle;
@@ -538,17 +546,8 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
     /* Particle energy */
     set_energy_particle(lattice, energy, particle, &param);
     param.RingLength = lattice_length;
-    if (param.rest_energy == 0.0) {
-        param.T0 = param.RingLength/C0;
-    } else {
-        /*  Only relativistic tracking is implemented: keep everything consistent
-        double gamma0 = param.energy/param.rest_energy;
-        double betagamma0 = sqrt(gamma0*gamma0 - 1.0);
-        double beta0 = betagamma0/gamma0;
-        param.T0 = param.RingLength/(beta0*C0);
-        */
-        param.T0 = param.RingLength/C0;
-    }
+    invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
+    param.T0 = param.RingLength*sqrt(1.0 + invbetagamma2)/C0;
 
     /* Memory allocation for outputs */
     np6 = num_particles*6;
@@ -624,6 +623,8 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
                 drout += np6; /*  shift the location to write to in the output array */
                 nextref = (nextrefindex<num_refpts) ? refpts[nextrefindex++] : INT_MAX;
             }
+            /* non-relativistic time of flight, entrance half */
+            atVelocityShift(drin, num_particles, 0.5*(*elem_length), invbetagamma2);
             /* the actual integrator call */
             if (*pyintegrator) {
                 PyObject *res = PyObject_CallFunctionObjArgs(*pyintegrator, rin, *element, NULL);
@@ -633,6 +634,8 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
                 *elemdata = (*integrator)(*element, *elemdata, drin, num_particles, &param);
                 if (!*elemdata) return print_error(elem_index, rout);       /* trackFunction failed */
             }
+            /* non-relativistic time of flight, exit half */
+            atVelocityShift(drin, num_particles, 0.5*(*elem_length), invbetagamma2);
             if (losses) {
                 checkiflost(drin, num_particles, elem_index, param.nturn, ixnturn, ixnelem, bxlost, dxlostcoord);
             } else {
@@ -693,6 +696,7 @@ static PyObject *at_elempass(PyObject *self, PyObject *args, PyObject *kwargs)
     track_function integrator;
     PyObject *pyintegrator;
     double *drin;
+    double invbetagamma2, length;
     struct parameters param;
     struct LibraryListElement *LibraryListPtr;
 
@@ -721,6 +725,8 @@ static PyObject *at_elempass(PyObject *self, PyObject *args, PyObject *kwargs)
     }
 
     set_energy_particle(NULL, energy, particle, &param);
+    invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
+    length = get_length(element);
 
     num_particles = (PyArray_SIZE(rin)/6);
     drin = PyArray_DATA(rin);
@@ -739,6 +745,7 @@ static PyObject *at_elempass(PyObject *self, PyObject *args, PyObject *kwargs)
     if (!LibraryListPtr) return NULL;
     integrator = LibraryListPtr->FunctionHandle;
     pyintegrator = LibraryListPtr->PyFunctionHandle;
+    atVelocityShift(drin, num_particles, 0.5*length, invbetagamma2);
     if (pyintegrator) {
         PyObject *res = PyObject_CallFunctionObjArgs(pyintegrator, rin, element, NULL);
         if (!res) return NULL;
@@ -748,6 +755,7 @@ static PyObject *at_elempass(PyObject *self, PyObject *args, PyObject *kwargs)
         if (!elem_data) return NULL;
         free(elem_data);
     }
+    atVelocityShift(drin, num_particles, 0.5*length, invbetagamma2);
     Py_INCREF(rin);
     return (PyObject *) rin;
 }

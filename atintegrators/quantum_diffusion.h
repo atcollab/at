@@ -3,12 +3,11 @@
 #include "atrandom.c"
 
 const double alpha0 = 7.2973525643e-3; // fine-structure constant [] - from CODATA 2022
-const double emass = 510998.95069; // electron mass [eV] - from CODATA 2022
 #ifdef _WIN32
 const double CST1 = 5.792389009807655298e-13; // [m]
 const double CST2 = 1.053282116842552650e-02; // []
 #else
-const double CST1 = 1.0e9 * 3.0/ 2.0 * __HBAR_C  / emass; // [m]
+const double CST1 = 3.0 / 2.0 * __HBAR_C / __E0; // [m]
 const double CST2 = 5.0 * ROOT_3 / 6.0 * alpha0; // []
 #endif
 
@@ -469,9 +468,10 @@ static double getEnergy(pcg32_random_t *rng, double ec)
 
 #define INTEGRATOR_PREFIX \
     double dp1 = 1.0 + r6[4]; \
-    double gamma = dp1 * gamma0; \
-    double cstec = CST1 * gamma * gamma; \
-    double cstng = CST2 * gamma; \
+    double energy = sqrt(dp1 * dp1 + invbetagamma2); \
+    double gamma = betagamma0 * energy; \
+    double cstec = CST1 * mass_ratio * gamma * gamma * energy; \
+    double cstng = CST2 * charge2 * gamma * SQR(dp1 / energy); \
     double p_norm = 1.0 / dp1; \
     double xp0 = r6[1] * p_norm; \
     double yp0 = r6[3] * p_norm; \

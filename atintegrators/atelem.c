@@ -439,6 +439,15 @@ double atGamma(double ringenergy, double elemenergy, double rest_energy)
         return energy / rest_energy;
 }
 
+double atMassRatio(double rest_energy)
+/* electron mass / particle mass, 1 for ultra-relativistic particles */
+{
+    if (rest_energy == 0.0)
+        return 1.0;
+    else
+        return 1.0E9 * __E0 / rest_energy;
+}
+
 C_LINK ExportMode struct elem *trackFunction(const atElem *ElemData, struct elem *Elem, double *r_in,
                                       int num_particles, struct parameters *Param);
 

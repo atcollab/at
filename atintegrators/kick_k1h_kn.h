@@ -1,3 +1,4 @@
+#include "atelem.c"
 /***********************************************************************
 Expansion of the magnetic field in AT:
 
@@ -36,14 +37,18 @@ static double B2perp(double bx, double by, double irho, double x, double xpr, do
     return SQR(bx) + SQR(by) - SQR(bx*xpr + by*ypr) / v_norm2;
 }
 
-static void kick(double *r6, const double *A, const double *B, int max_order,
-                 double L, double irho, double rad_const, double diff_const, double *bdiff)
+#define KICK(r6, A, B, max_order, length, irho, rad_const, diff_const, bdiff) \
+    kick(r6, A, B, max_order, length, irho, rad_const, diff_const, invbetagamma2, bdiff)
+
+static ForceInline void kick(double *r6, const double *A, const double *B, int max_order,
+                 double L, double irho, double rad_const, double diff_const,
+                 double invbetagamma2, double *bdiff)
 #else
 
 #define KICK(r6, A, B, max_order, length, irho, rad_const, diff_const, bdiff) \
     kick(r6, A, B, max_order, length, irho)
 
-static void kick(double *r6, const double *A, const double *B, int max_order,
+static ForceInline void kick(double *r6, const double *A, const double *B, int max_order,
                  double L, double irho)
 #endif /* RADIATION */
 {
@@ -88,7 +93,8 @@ theta  = --- B  + ----------
     #endif
 
     #ifdef RADIATION
-    double p_norm = 1.0 / (1.0+r6[4]);
+    double dp1 = 1.0 + r6[4];
+    double p_norm = 1.0 / dp1;
 
     /* calculate angles from momenta */
     double xpr = r6[1] * p_norm;
@@ -99,18 +105,18 @@ theta  = --- B  + ----------
     #else
     double B2P = B2perp(ImSum, ReSum + irho, irho, x, xpr, y ,ypr);
     #endif
-    double factor = L * (1.0 + x*irho) / sqrt(1.0 - xpr*xpr - ypr*ypr) / SQR(p_norm);
+    double factor = L * (1.0 + x*irho) / sqrt(1.0 - xpr*xpr - ypr*ypr) * (SQR(dp1) + invbetagamma2);
 
     /* Momentum loss */
     r6[4] -= rad_const * B2P * factor;
 
     /* Recalculate momenta from angles after losing energy */
-    p_norm = 1.0 / (1.0 + r6[4]);
-    r6[1] = xpr / p_norm;
-    r6[3] = ypr / p_norm;
+    dp1 = 1.0 + r6[4];
+    r6[1] = xpr * dp1;
+    r6[3] = ypr * dp1;
     #endif /* RADIATION */
 
     /* Multipole kick */
-    r6[1] -= L * ReSum;
-    r6[3] += L * ImSum;
+    r6[1] -= L * (ReSum + irho*(B[0]*x + B1*(x*x-0.5*y*y)));
+    r6[3] += L * (ImSum + irho*B1*x*y);
 }

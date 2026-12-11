@@ -185,9 +185,9 @@ def fast_ring(
             emitx=emitx,
             emity=emity,
             espread=espread,
-            taux=taux * clight / ring.circumference,
-            tauy=tauy * clight / ring.circumference,
-            tauz=tauz * clight / ring.circumference,
+            taux=taux * ring.revolution_frequency,
+            tauy=tauy * ring.revolution_frequency,
+            tauz=tauz * ring.revolution_frequency,
         )
     fastring.append(detuning_elem)
     fastring.append(qd_elem)
@@ -303,7 +303,10 @@ def simple_ring(
         raise AtError(msg) from exc
 
     # revolution frequency
-    f0 = clight / circumference
+    if not isinstance(particle, Particle):
+        particle = Particle(particle)
+    betarel = np.sqrt(1.0 - (particle.rest_energy / energy) ** 2)
+    f0 = betarel * clight / circumference
 
     all_cavities = [
         RFCavity(f"RFC{i+1}", 0.0, v, h * f0, h, energy, TimeLag=t)

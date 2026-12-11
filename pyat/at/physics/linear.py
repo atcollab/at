@@ -553,7 +553,7 @@ def _linopt(
         datas = (orbs, ms, spos)
         length = ring.get_s_pos(len(ring))[0]
         damping_rates = -np.log(np.absolute(vps))
-        damping_times = length / clight / damping_rates
+        damping_times = length / (ring.beta * clight) / damping_rates
     else:  # 4D processing
         kwargs["keep_lattice"] = True
         dpup = orb0[4] + 0.5 * dp_step
@@ -631,7 +631,7 @@ def linopt2(ring: Lattice, *args, **kwargs):
           3. a numpy array of booleans of maximum length len(ring)+1,
              where selected elements are :py:obj:`True`.
         dp (float):             Momentum deviation. Defaults to :py:obj:`None`
-        dct (float):            Path lengthening. Defaults to :py:obj:`None`
+        dct (float):            Change of ct per turn [m]. Defaults to :py:obj:`None`
         df (float):             Deviation of RF frequency. Defaults to
           :py:obj:`None`
         orbit (Orbit):          Avoids looking for the closed orbit if it is
@@ -748,7 +748,7 @@ def linopt4(ring: Lattice, *args, **kwargs):
           3. a numpy array of booleans of maximum length len(ring)+1,
              where selected elements are :py:obj:`True`.
         dp (float):             Momentum deviation. Defaults to :py:obj:`None`
-        dct (float):            Path lengthening. Defaults to :py:obj:`None`
+        dct (float):            Change of ct per turn [m]. Defaults to :py:obj:`None`
         df (float):             Deviation of RF frequency. Defaults to
           :py:obj:`None`
         orbit (Orbit):          Avoids looking for the closed orbit if it is
@@ -875,7 +875,7 @@ def linopt6(ring: Lattice, *args, **kwargs):
           3. a numpy array of booleans of maximum length len(ring)+1,
              where selected elements are :py:obj:`True`.
         dp (float):             Momentum deviation. Defaults to :py:obj:`None`
-        dct (float):            Path lengthening. Defaults to :py:obj:`None`
+        dct (float):            Change of ct per turn [m]. Defaults to :py:obj:`None`
         df (float):             Deviation of RF frequency. Defaults to
           :py:obj:`None`
         orbit (Orbit):          Avoids looking for the closed orbit if it is
@@ -1038,7 +1038,7 @@ def get_optics(
           motion, normal mode analysis
 
     Keyword Args:
-        dct (float):            Path lengthening. Defaults to :py:obj:`None`
+        dct (float):            Change of ct per turn [m]. Defaults to :py:obj:`None`
         df (float):             Deviation of RF frequency. Defaults to
           :py:obj:`None`
         orbit (Orbit):          Avoids looking for the closed orbit if it is
@@ -1225,7 +1225,7 @@ def avlinopt(ring: Lattice, dp: float = 0.0, refpts: Refpts = None, **kwargs):
              where selected elements are :py:obj:`True`.
 
     Keyword Args:
-        dct (float):            Path lengthening. Defaults to :py:obj:`None`
+        dct (float):            Change of ct per turn [m]. Defaults to :py:obj:`None`
         df (float):             Deviation of RF frequency. Defaults to
           :py:obj:`None`
         orbit (Orbit):          Avoids looking for the closed orbit if it is
@@ -1463,7 +1463,7 @@ def get_tune(
           ``'interp_fft'`` tracks a single particle and computes the tunes with
           interpolated FFT.
         dp (float):             Momentum deviation.
-        dct (float):            Path lengthening.
+        dct (float):            Change of ct per turn [m].
         df (float):             Deviation of RF frequency.
         orbit (Orbit):          Avoids looking for the closed orbit if it is
           already known ((6,) array)
@@ -1551,7 +1551,7 @@ def get_chrom(
           ``'interp_fft'`` tracks a single particle and computes the tunes with
           interpolated FFT.
         dp (float):         Momentum deviation.
-        dct (float):        Path lengthening.
+        dct (float):        Change of ct per turn [m].
         df (float):         Deviation of RF frequency.
         cavpts:     If :py:obj:`None`, look for ring.cavpts, or
           otherwise take all cavities.

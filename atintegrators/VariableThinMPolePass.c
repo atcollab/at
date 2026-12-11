@@ -25,6 +25,7 @@
 #include "atrandom.c"
 #include "kick_kn.h"  /* kick */
 #include "interpolate.c"
+#include "atvelocity.h"
 #include <math.h>
 
 /* This struct contains the values used to set polynoms: A or B*/
@@ -168,7 +169,7 @@ double get_val(struct elemab* elem, double* ramps, int mode,
     }
 }
 
-void VariableThinMPolePass(double* r, struct elem* Elem, double t0, int turn, int num_particles,
+void VariableThinMPolePass(double* r, struct elem* Elem, double t0, double betarel0, int turn, int num_particles,
     pcg32_random_t* rng)
 {
 
@@ -221,7 +222,7 @@ void VariableThinMPolePass(double* r, struct elem* Elem, double t0, int turn, in
         r6 = r + c * 6;
         if (!atIsNaN(r6[0])) {
             if (mode != 1){
-                tpart = t * (mode != 4) + r6[5] / C0;
+                tpart = (mode == 4) ? r6[5] / C0 : t + r6[5] / (betarel0 * C0);
                 if (ElemA->Amplitude){
                     vala = get_val(ElemA, ramps, mode, tpart, turn, periodic, rng);
                     for (i = 0; i < maxorder + 1; i++) pola[i]=vala*ElemA->Amplitude[i];
@@ -329,8 +330,9 @@ ExportMode struct elem* trackFunction(const atElem* ElemData, struct elem* Elem,
         ElemB->Tinterpolate = TinterpolateB;
     }
     double t0 = Param->T0; // revolution time of the nominal ring
+    double betarel0 = 1.0 / sqrt(1.0 + atInvBetaGamma2(Param->energy, Param->rest_energy));
     int turn = Param->nturn; // current turn
-    VariableThinMPolePass(r_in, Elem, t0, turn, num_particles, Param->common_rng);
+    VariableThinMPolePass(r_in, Elem, t0, betarel0, turn, num_particles, Param->common_rng);
     return Elem;
 }
 
@@ -422,7 +424,7 @@ void mexFunction(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[])
         /* ALLOCATE memory for the output array of the same size as the input  */
         plhs[0] = mxDuplicateArray(prhs[1]);
         r_in = mxGetDoubles(plhs[0]);
-        VariableThinMPolePass(r_in, Elem, 0, 0, num_particles, &pcg32_global);
+        VariableThinMPolePass(r_in, Elem, 0, 1.0, 0, num_particles, &pcg32_global);
     } else if (nrhs == 0) {
         /* list of required fields */
         plhs[0] = mxCreateCellMatrix(2, 1);

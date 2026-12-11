@@ -11,6 +11,8 @@ static void thinkickM(const double *r6, const double *A, const double *B, int ma
   double ReSumNTemp;
   double ImSumN = max_order * A[max_order];
   double ReSumN = max_order * B[max_order];
+  double B0 = (max_order >= 0) ? B[0] : 0.0;
+  double B1 = (max_order >= 1) ? B[1] : 0.0;
 
   /* Recursively calculate the derivatives
           ReSumN = Re(d(By + iBx)/dx)
@@ -29,19 +31,22 @@ static void thinkickM(const double *r6, const double *A, const double *B, int ma
     M66[m*7] = 1.0;
 
   /*  [i, j] <---> [i+6*j] */
-  M66[1] = -L * ReSumN;       /* [1, 0] */
-  M66[13] = L * ImSumN;       /* [1, 2] */
-  M66[3] = L * ImSumN;        /* [3, 0] */
-  M66[15] = L * ReSumN;       /* [3, 2] */
-  M66[25] = L * irho;         /* [1, 4] */
-  M66[1] -= L * irho * irho; /* [1, 0] */
-  M66[5] = L * irho;          /* [5, 0] */
-
+  M66[1] = -L * ReSumN;             /* [1, 0] */
+  M66[13] = L * ImSumN;             /* [1, 2] */
+  M66[3] = L * ImSumN;              /* [3, 0] */
+  M66[15] = L * ReSumN;             /* [3, 2] */
+  M66[25] = L * irho;               /* [1, 4] */
+  M66[5] = L * irho;                /* [5, 0] */
+  M66[1] -= L * irho * (irho + B0 + 2.0*B1*r6[0]);   /* [1, 0] */
+  M66[13] += L * irho * B1 * r6[2]; /* [1, 2] */
+  M66[3] += L * irho * B1 * r6[2];  /* [3, 0] */
+  M66[15] += L * irho * B1 * r6[0]; /* [3, 2] */
   ATsandwichmmt(M66, bdiff);
 }
 
 static void thinkickB(const double *r6, double ReSum, double ImSum,
-                      double diff_const, double B2P, double factor, double *bdiff)
+                      double diff_const, double B2P, double factor,
+                      double invbetagamma2, double *bdiff)
 
 /* Calculate Ohmi's diffusion matrix of a thin multipole element */
 {
@@ -50,7 +55,7 @@ static void thinkickB(const double *r6, double ReSum, double ImSum,
   double p_norm = 1.0 / (1.0+r6[4]);
   double p_norm2 = SQR(p_norm);
   double B3P = B2P * sqrt(B2P);
-  double BB = diff_const * B3P * factor / p_norm2;  /* m^-1 */
+  double BB = diff_const * B3P * factor * p_norm * pow(SQR(1.0 + r6[4]) + invbetagamma2, 1.5);  /* m^-1 */
 
   /* When a 6-by-6 matrix is represented in MATLAB as one-dimentional
      array containing 36 elements arranged column-by-column,
