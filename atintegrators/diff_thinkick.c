@@ -45,7 +45,8 @@ static void thinkickM(const double *r6, const double *A, const double *B, int ma
 }
 
 static void thinkickB(const double *r6, double ReSum, double ImSum,
-                      double diff_const, double B2P, double factor, double *bdiff)
+                      double diff_const, double B2P, double factor,
+                      double invbetagamma2, double *bdiff)
 
 /* Calculate Ohmi's diffusion matrix of a thin multipole element */
 {
@@ -54,7 +55,7 @@ static void thinkickB(const double *r6, double ReSum, double ImSum,
   double p_norm = 1.0 / (1.0+r6[4]);
   double p_norm2 = SQR(p_norm);
   double B3P = B2P * sqrt(B2P);
-  double BB = diff_const * B3P * factor / p_norm2;  /* m^-1 */
+  double BB = diff_const * B3P * factor * p_norm * pow(SQR(1.0 + r6[4]) + invbetagamma2, 1.5);  /* m^-1 */
 
   /* When a 6-by-6 matrix is represented in MATLAB as one-dimentional
      array containing 36 elements arranged column-by-column,

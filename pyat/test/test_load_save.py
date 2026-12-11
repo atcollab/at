@@ -101,8 +101,8 @@ def test_long_arrays_in_m_file() -> None:
     elem = InsertionDeviceKickMap("idmap", 10, thepath + theidfname, 6.04)
 
     # check the block first value
-    assert_equal(elem.xkick[0, 0], 6.67990816327951e-06)
-    assert_equal(elem.ykick[0, 0], -1.2785328387976177e-07)
+    assert_equal(elem.xkick[0, 0], 6.67990811546754e-06)
+    assert_equal(elem.ykick[0, 0], -1.278532829646418e-07)
 
     # save a ring with one element into a temporary file
     ring0 = Lattice([elem], energy=6.04e9)

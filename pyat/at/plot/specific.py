@@ -1,7 +1,8 @@
 """AT plotting functions"""
+
 from ..lattice import Lattice, Refpts
 from ..tracking import internal_lpass
-from ..physics import get_optics, Orbit
+from ..physics import get_optics
 from .generic import baseplot
 
 # --------- Example 1 --------
@@ -19,17 +20,16 @@ def pldata_beta_disp(ring: Lattice, refpts: Refpts, **kwargs):
     data0, _, data = get_optics(ring, refpts=refpts, **kwargs)
 
     # Extract the plot data
-    s_pos = data['s_pos']
-    betax = data['beta'][:, 0]
-    betaz = data['beta'][:, 1]
-    dispersion = data['dispersion'][:, 0]
+    s_pos = data["s_pos"]
+    betax = data["beta"][:, 0]
+    betaz = data["beta"][:, 1]
+    dispersion = data["dispersion"][:, 0]
 
     # Left axis definition
-    left = (r'$\beta$ [m]', s_pos, [betax, betaz],
-            [r'$\beta_x$', r'$\beta_z$'])
+    left = (r"$\beta$ [m]", s_pos, [betax, betaz], [r"$\beta_x$", r"$\beta_z$"])
     # Right axis definition
-    right = ('dispersion [m]', s_pos, [dispersion], ['dispersion'])
-    return 'Optical functions', left, right
+    right = ("dispersion [m]", s_pos, [dispersion], ["dispersion"])
+    return "Optical functions", left, right
 
 
 # Convenience function to make the call simpler
@@ -41,8 +41,8 @@ def plot_beta(ring: Lattice, **kwargs):
 
     Keyword Args:
         dp (float):         Momentum deviation.
-        dct (float):        Path lengthening. If specified, ``dp`` is
-          ignored and the off-momentum is deduced from the path lengthening.
+        dct (float):        Change of ct per turn [m]. If specified, ``dp`` is
+          ignored and the off-momentum is deduced from ``dct``.
         orbit (Orbit):      Avoids looking for the closed orbit if is
           already known ((6,) array)
         method (Callable):  Method for linear optics (see
@@ -82,8 +82,9 @@ def plot_beta(ring: Lattice, **kwargs):
         sextupole (dict):   Same definition as for dipole
         multipole (dict):   Same definition as for dipole
         monitor (dict):     Same definition as for dipole
-   """
+    """
     return baseplot(ring, pldata_beta_disp, **kwargs)
+
 
 # --------- Example 2 --------
 
@@ -92,19 +93,20 @@ def plot_beta(ring: Lattice, **kwargs):
 def pldata_linear(ring: Lattice, refpts: Refpts, *keys, **kwargs):
     """data extraction function for plotting results of get_optics"""
 
-    class Lind(object):
+    class Lind:
         """helper class for lindata extraction"""
+
         lab2 = "xz"
         lab6 = ("x", "x'", "z", "z'", "l", "\\delta")
         id6 = "123456"
         params = dict(
-            beta=(r'$\beta$ [m]', r'$\beta_{0}$', lab2),
-            closed_orbit=('position [m]', r'${0}$', lab6),
-            dispersion=('dispersion [m]', r'$\eta_{0}$', lab6),
-            alpha=(r'$\alpha$', r'$\alpha_{0}$', lab2),
-            mu=(r'Phase advance', r'$\mu_{0}$', lab2),
-            gamma=('Gamma', 'Gamma', None),
-            M=('Transfert', r'$T_{{{0},{1}}}$', id6)
+            beta=(r"$\beta$ [m]", r"$\beta_{0}$", lab2),
+            closed_orbit=("position [m]", r"${0}$", lab6),
+            dispersion=("dispersion [m]", r"$\eta_{0}$", lab6),
+            alpha=(r"$\alpha$", r"$\alpha_{0}$", lab2),
+            mu=(r"Phase advance", r"$\mu_{0}$", lab2),
+            gamma=("Gamma", "Gamma", None),
+            M=("Transfert", r"$T_{{{0},{1}}}$", id6),
         )
 
         @classmethod
@@ -120,9 +122,9 @@ def pldata_linear(ring: Lattice, refpts: Refpts, *keys, **kwargs):
             print(indices)
             datay = (lindata[key][(slice(None),) + ic] for ic in indices)
             labels = (fmt.format(*(convert[i] for i in ic)) for ic in indices)
-            return axis_title, lindata['s_pos'], datay, labels
+            return axis_title, lindata["s_pos"], datay, labels
 
-    title = kwargs.pop('title', 'Linear optics')
+    title = kwargs.pop("title", "Linear optics")
     data0, _, data = get_optics(ring, refpts=refpts, get_chrom=True, **kwargs)
     return (title,) + tuple(Lind.extract(data, *key) for key in keys)
 
@@ -165,8 +167,8 @@ def plot_linear(ring: Lattice, *keys, **kwargs):
         right:              Right axis (optional). See ``left``
         title (str):        Plot title, defaults to "Linear optics"
         dp (float):         Momentum deviation.
-        dct (float):        Path lengthening. If specified, ``dp`` is
-          ignored and the off-momentum is deduced from the path lengthening.
+        dct (float):        Change of ct per turn [m]. If specified, ``dp`` is
+          ignored and the off-momentum is deduced from ``dct``.
         orbit (Orbit):      Avoids looking for the closed orbit if is
           already known ((6,) array)
         method (Callable):  Method for linear optics (see
@@ -212,6 +214,7 @@ def plot_linear(ring: Lattice, *keys, **kwargs):
 
 # --------- Example 3 --------
 
+
 # Here the data generating function is embedded in the convenience function
 def plot_trajectory(ring: Lattice, r_in, nturns: int = 1, **kwargs):
     """Plot a particle's trajectory
@@ -241,18 +244,18 @@ def plot_trajectory(ring: Lattice, r_in, nturns: int = 1, **kwargs):
         multipole (dict):   Same definition as for dipole
         monitor (dict):     Same definition as for dipole
     """
+
     # noinspection PyShadowingNames
     def pldata_trajectory(ring, refpts, r_in, nturns=1, **kwargs):
-        r_out = internal_lpass(ring, r_in, refpts=refpts, nturns=nturns,
-                               **kwargs)
+        r_out = internal_lpass(ring, r_in, refpts=refpts, nturns=nturns, **kwargs)
         s_pos = ring.get_s_pos(refpts)
         particles = range(r_out.shape[1])
         xx = [r_out[0, i, :, :] for i in particles]
         zz = [r_out[2, i, :, :] for i in particles]
-        xlabels = [r'$x_{0}$'.format(i) for i in particles]
-        zlabels = [r'$z_{0}$'.format(i) for i in particles]
-        left = ('position [m]', s_pos, xx+zz, xlabels+zlabels)
-        return 'Trajectory', left
+        xlabels = [rf"$x_{i}$" for i in particles]
+        zlabels = [rf"$z_{i}$" for i in particles]
+        left = ("position [m]", s_pos, xx + zz, xlabels + zlabels)
+        return "Trajectory", left
 
     return baseplot(ring, pldata_trajectory, r_in, nturns=nturns, **kwargs)
 

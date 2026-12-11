@@ -138,7 +138,7 @@ static int atrandp_r(pcg32_random_t* rng, double lamb)
         pk = k-1;
     }
     else {      /* Gaussian approximation */
-        pk = (int)floor(atrandn_r(rng, lamb, sqrt(lamb)));
+        pk = (int)round(atrandn_r(rng, lamb, sqrt(lamb)));
     }
 
     return pk;

@@ -160,7 +160,7 @@ import numpy as np
 
 from ..lattice import AtWarning, constants as cst
 from ..lattice import Lattice, Particle, elements as elt
-from .xsuite_elements import XsElement
+from .xsuite_elements import XsElement, Cavity, CrabCavity
 
 
 # Default particle: electrons at 1 GeV
@@ -268,8 +268,8 @@ def _separate_apertures(lattice: Lattice) -> Lattice:
         r_aperture = getattr(elem, "RApertures", None)
         e_aperture = getattr(elem, "EApertures", None)
         if not (r_aperture is None or e_aperture is None):
-            rmark = create_aperture_marker(elem,"RApertures")
-            emark = create_aperture_marker(elem,"EApertures")
+            rmark = create_aperture_marker(elem, "RApertures")
+            emark = create_aperture_marker(elem, "EApertures")
             rmark.FamName = elem.FamName
             return rmark, emark
         elif e_aperture is not None:
@@ -421,6 +421,8 @@ class XsLine:
                 elif cav.HarmNumber == 0:
                     cav.HarmNumber = round(cav.Frequency / rev)
                 phase = getattr(cav, "_phaselag", 0.0)
+                if particle.charge > 0.0:
+                    phase += pi
                 with contextlib.suppress(AttributeError):
                     delattr(cav, "_phaselag")
                 tl = phase / 2.0 / pi * beta0 * cst.clight / cav.Frequency
@@ -586,6 +588,10 @@ class XsLine:
             name=ring.name,
         )
         notavailable.summarise()
+        if reference_particle["q0"] > 0.0:
+            for xsel in ln.elements.values():
+                if isinstance(xsel, (Cavity, CrabCavity)):
+                    xsel["phase"] += pi
         return ln
 
 

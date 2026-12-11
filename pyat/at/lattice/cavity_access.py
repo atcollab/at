@@ -16,15 +16,15 @@ from .lattice_object import Lattice
 from .utils import make_copy, Refpts
 
 __all__ = [
+    "Frf",
     "frequency_control",
     "get_rf_frequency",
-    "set_rf_frequency",
-    "get_rf_voltage",
-    "set_rf_voltage",
     "get_rf_timelag",
-    "set_rf_timelag",
+    "get_rf_voltage",
     "set_cavity",
-    "Frf",
+    "set_rf_frequency",
+    "set_rf_timelag",
+    "set_rf_voltage",
 ]
 
 
@@ -173,7 +173,7 @@ def get_rf_timelag(ring: Lattice, **kwargs) -> float:
           If :py:obj:`True`, return the timelag of each selected cavity.
 
     Returns:
-        rf_timelag: RF time lag as path lengthening [m]
+        rf_timelag: RF time lag expressed as a length [m]
     """
     return _get_cavity(ring, "TimeLag", _singlev, **kwargs)
 
@@ -190,7 +190,7 @@ def set_rf_frequency(
 
     Keyword Args:
         dp (float | None):  Momentum deviation. Defaults to :py:obj:`None`
-        dct (float | None): Path lengthening. Defaults to :py:obj:`None`
+        dct (float | None): Change of ct per turn [m]. Defaults to :py:obj:`None`
         df (float | None):  Deviation of RF frequency. Defaults to :py:obj:`None`
         cavpts (Refpts | None):  If :py:obj:`None`, look for :pycode:`ring.cavpts`, or
           otherwise take all cavities.
@@ -233,7 +233,7 @@ def set_rf_timelag(ring: Lattice, timelag: float, **kwargs) -> Lattice | None:
 
     Parameters:
         ring:           Lattice description
-        timelag:        RF time lag, expressed as path lengthening [m]
+        timelag:        RF time lag, expressed as a length [m]
 
     Keyword Arguments:
         cavpts (Refpts | None):  If :py:obj:`None`, look for :pycode:`ring.cavpts`, or
@@ -269,7 +269,7 @@ def set_cavity(
         Frequency:      RF frequency [Hz]. Use :py:obj:`.Frf.NOMINAL` to specify the
           nominal frequency corresponding to the given off-momentum.
         Voltage:        Total RF voltage [V]
-        TimeLag:        RF time shift expressed as path lengthening [m]
+        TimeLag:        RF time shift expressed as a length [m]
         cavpts:         Cavity location. If None, look for :pycode:`ring.cavpts`, or
           otherwise take all cavities
         array:          If :py:obj:`False`, the value is applied as described for
