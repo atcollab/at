@@ -1,5 +1,4 @@
 """Particle-block integrators: block tracking and vectorisation of the particle loops."""
-import os
 import shlex
 import shutil
 import subprocess
@@ -56,18 +55,21 @@ def loop_line(source_lines, signature):
 
 @pytest.mark.skipif(sys.platform.startswith("win"), reason="MSVC reports are not parsed")
 @pytest.mark.skipif(not integrator_dir.is_dir(), reason="C sources not available")
-def test_particle_loops_vectorised():
+def test_particle_loops_vectorised(tmp_path):
     compiler = shlex.split(sysconfig.get_config_var("CC") or "")
     if not compiler or shutil.which(compiler[0]) is None:
         pytest.skip("C compiler not available")
     version = subprocess.run(compiler + ["--version"], capture_output=True, text=True).stdout
     report_flags = ["-Rpass=loop-vectorize"] if "clang" in version else ["-fopt-info-vec-optimized"]
-    build_flags = shlex.split(sysconfig.get_config_var("CFLAGS") or "") + [
+    python_flags = shlex.split(sysconfig.get_config_var("CFLAGS") or "")
+    python_flags = [flag for i, flag in enumerate(python_flags)
+                    if flag != "-arch" and (i == 0 or python_flags[i - 1] != "-arch")]
+    build_flags = python_flags + [
         "-std=c99", "-O3", "-fno-math-errno", "-DPYAT",
         f"-I{sysconfig.get_paths()['include']}", f"-I{np.get_include()}", f"-I{integrator_dir}"]
     result = subprocess.run(
         compiler + build_flags + report_flags
-        + ["-c", str(integrator_dir / "StrMPoleSymplectic4Pass.c"), "-o", os.devnull],
+        + ["-c", str(integrator_dir / "StrMPoleSymplectic4Pass.c"), "-o", str(tmp_path / "pass.o")],
         capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     source_lines = (integrator_dir / "integrators.h").read_text().splitlines()
