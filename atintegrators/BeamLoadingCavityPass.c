@@ -68,6 +68,43 @@ void write_buffer(double *data, double *buffer, int datasize, int buffersize){
     }
     memcpy(buffer + datasize*(buffersize-1), data, datasize*sizeof(double));
 }
+
+/* Generator kick bunch by bunch, as in mbtrack2: the bunch in bucket k sees
+   generator_phasor_record[k]. vgen_k and theta_g_k use the same transform as
+   Ig2Vg, so a uniform record gives exactly the scalar trackRFCavity kick.
+   Bunch ib is the ib-th filled bucket (as in compute_kicks_phasor).
+   Returns 0, without tracking, if the fill pattern does not match nbunch. */
+static int trackRFCavityBunches(double *r_in, double le, double norm, double freq,
+                                double h, double lag, double tot_lag_phase, int nturn,
+                                double T0, double invbetagamma2, int num_particles,
+                                int nbunch, double *fillpattern, int ring_harmn,
+                                double *gen_real, double *gen_imag)
+{
+    double turn_delay = -(h/freq-T0)*nturn;
+    double betarel0 = 1.0/sqrt(1.0 + invbetagamma2);
+    double nv[nbunch], philag[nbunch];
+    int ib = 0;
+    for (int k=0; k<ring_harmn && ib<nbunch; k++) {
+        if (fillpattern[k] != 0.0) {
+            double vgen_k = sqrt(gen_real[k]*gen_real[k] + gen_imag[k]*gen_imag[k]);
+            double thetag_k = -atan2(gen_real[k], gen_imag[k]);
+            nv[ib] = norm*vgen_k;
+            philag[ib] = -thetag_k - tot_lag_phase;
+            ib++;
+        }
+    }
+    if (ib != nbunch) return 0;
+    for (int c=0; c<num_particles; c++) {
+        double *r6 = r_in+c*6;
+        if (!atIsNaN(r6[0])) {
+            ib = c % nbunch;
+            if (le != 0.0) DRIFT(r6, le/2, 0.0, NULL);
+            rf_kick(r6, nv[ib], freq, lag, philag[ib], turn_delay, invbetagamma2, betarel0);
+            if (le != 0.0) DRIFT(r6, le/2, 0.0, NULL);
+        }
+    }
+    return 1;
+}
    
 
 void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
@@ -230,7 +267,16 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
         (beam_loading.py), and -|q|*sin(phi+pi) = q*sin(phi) gives the same
         kick as RFCavityPass.
     */
-    trackRFCavity(r_in, le, -fabs(charge)*vgen/energy, rffreq, harmn, tlag, -gen_phase - tot_lag_phase, nturn, circumference/(betarel*C0), invbetagamma2, num_particles);
+    /* PROP_INTEGRAL and PI_DFB: generator voltage bunch by bunch, once the PI
+       loop has filled generator_phasor_record. Otherwise the scalar kick. */
+    int bunch_by_bunch = (cavitymode==1 && fbmode>=2 && pil_init[0]!=0) &&
+        trackRFCavityBunches(r_in, le, -fabs(charge)/energy, rffreq, harmn, tlag,
+                             tot_lag_phase, nturn, circumference/(betarel*C0),
+                             invbetagamma2, num_particles, nbunch, fillpattern,
+                             ring_harmn, generator_phasor_record_real,
+                             generator_phasor_record_imag);
+    if (!bunch_by_bunch)
+        trackRFCavity(r_in, le, -fabs(charge)*vgen/energy, rffreq, harmn, tlag, -gen_phase - tot_lag_phase, nturn, circumference/(betarel*C0), invbetagamma2, num_particles);
 
     #ifndef _MSC_VER
     /*Only allocate memory if current is > 0*/

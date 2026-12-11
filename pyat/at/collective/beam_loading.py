@@ -37,17 +37,24 @@ class FeedbackMode(IntEnum):
     FeedbackMode.PROP means the feedback is only using the most recent
     turn, and the delta is applied each turn multiplied by Gain[0]
     (amplitude) or Gain[1] (phase).
+    The generator voltage is a single amplitude and phase per turn,
+    applied to all bunches.
 
     FeedbackMode.PROP_INTEGRAL is a proportional-integral loop acting on
     the generator current. The cavity voltage averaged over SampleNum
     buckets is sampled every Every buckets, filtered with IIRCutoff and
     the error is corrected with Gain[0] (proportional) and Gain[1]
     (integral) after Delay buckets.
-    
+    The generator voltage is computed bucket by bucket and each bunch
+    receives the generator voltage of its own bucket, so the modulation
+    of the generator voltage along the turn (e.g. with a gap in the fill)
+    is seen by the beam. Vgen is the turn average, for information.
+
     FeedbackMode.PI_DFB is the PROP_INTEGRAL loop combined with a Direct
     RF Feedback (DFB) acting on the generator current, as in mbtrack2's
     DirectFeedback. The PI loop is always active: to use the DFB alone,
     set Gain=[0, 0], so the PI part reduces to the feedforward constant.
+    As for PROP_INTEGRAL, the generator voltage is applied bunch by bunch.
     """
 
     PROP = 1
