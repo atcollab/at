@@ -81,7 +81,7 @@ void GWigSymplecticPass(double *r, double gamma, double mass_ratio, double charg
 {
     struct gwig pWig;
     /* Energy is defined in the lattice in eV but GeV is used by the gwig code. */
-    GWigInit2(&pWig, gamma, mass_ratio, charge, Ltot, Lw, Bmax, Nstep, Nmeth, NHharm, NVharm,0, 0, By,Bx,T1,T2,R1,R2);
+    GWigInit2(&pWig, gamma, mass_ratio, charge, 0.0, Ltot, Lw, Bmax, Nstep, Nmeth, NHharm, NVharm,0, 0, By,Bx,T1,T2,R1,R2);
 
     for (int c = 0;c<num_particles;c++) {
         double *r6 = r+c*6;

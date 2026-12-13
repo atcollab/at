@@ -7,12 +7,12 @@ A collection of functions to compute 4x4 and 6x6 transfer matrices
 import numpy as np
 from ..lattice import Lattice, Element, DConstant, Refpts, Orbit
 from ..lattice import frequency_control, get_uint32_index
-from ..lattice.elements import Dipole, M66
+from ..lattice.elements import M66
 from ..tracking import internal_lpass, internal_epass
 from .orbit import find_orbit4, find_orbit6
-from .amat import jmat, symplectify
+from .amat import jmat
 
-__all__ = ["find_m44", "find_m66", "find_elem_m66", "gen_m66_elem"]
+__all__ = ["find_elem_m66", "find_m44", "find_m66", "gen_m66_elem"]
 
 _jmt = jmat(2)
 
@@ -47,7 +47,7 @@ def find_m44(
         ring:           Lattice description (radiation must be OFF)
         dp:             Momentum deviation.
         refpts:         Observation points
-        dct:            Path lengthening.
+        dct:            Change of ct per turn [m].
         df:             Deviation of RF frequency.
         orbit:          Avoids looking for initial the closed orbit if it is
           already known ((6,) array).

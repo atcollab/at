@@ -1,7 +1,8 @@
 """Revolution frequency, momentum compaction factor, slip factor"""
+
 from __future__ import annotations
 
-__all__ = ["get_mcf", "get_slip_factor", "get_revolution_frequency"]
+__all__ = ["get_mcf", "get_revolution_frequency", "get_slip_factor"]
 
 import numpy as np
 
@@ -45,7 +46,7 @@ def get_mcf(
     if n_step < 2 * fit_order:
         raise ValueError(
             "Low number of steps, it is advised to have n_step >= 2*fit_order"
-            + " for a better fit."
+            " for a better fit."
         )
     dp_step = kwargs.pop("DPStep", DConstant.DPStep)
     dp_samples = np.linspace(-dp_step / 2, dp_step / 2, n_step)
@@ -96,7 +97,7 @@ def get_revolution_frequency(
     Parameters:
         ring:       Lattice description
         dp:         Momentum deviation. Defaults to :py:obj:`None`
-        dct:        Path lengthening. Defaults to :py:obj:`None`
+        dct:        Change of ct per turn [m]. Defaults to :py:obj:`None`
         df:         Deviation of RF frequency. Defaults to :py:obj:`None`
 
     Returns:
@@ -107,7 +108,7 @@ def get_revolution_frequency(
     if dct is not None:
         cell_frev *= lcell / (lcell + dct)
     elif dp is not None:
-        # Find the path lengthening for dp
+        # Find dct for dp
         rnorad = ring.disable_6d(copy=True) if ring.is_6d else ring
         orbit = internal_lpass(rnorad, rnorad.find_orbit4(dp=dp)[0])
         dct = np.squeeze(orbit)[5]

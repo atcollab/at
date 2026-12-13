@@ -284,7 +284,7 @@ def get_radiation_integrals(
 
     Keyword Args:
         dp (float):             Momentum deviation. Defaults to :py:obj:`None`
-        dct (float):            Path lengthening. Defaults to :py:obj:`None`
+        dct (float):            Change of ct per turn [m]. Defaults to :py:obj:`None`
         df (float):             Deviation of RF frequency. Defaults to
         method (Callable):  Method for linear optics:
 
@@ -425,7 +425,7 @@ def get_radiation_integrals(
         else:
             bx, bz = b_on_axis(elem, np.linspace(0, elem.Lw, _NSTEP + 1))
             rinv = np.sqrt(bx * bx + bz * bz) / Brho
-            di3 = np.trapz(rinv**3) * le / _NSTEP
+            di3 = np.trapezoid(rinv**3) * le / _NSTEP
         di2 = le * (np.sum(coefh * coefh) + np.sum(coefv * coefv)) / 2
         di1 = -di2 / kw / kw
         di4 = 0
@@ -442,7 +442,7 @@ def get_radiation_integrals(
         return np.array([0.0, di2, 0.0, 0.0, 0.0])
 
     Brho = ring.BRho
-    elosscoef = _cgamma(ring.particle) / 2.0 / pi * ring.energy**4
+    elosscoef = _cgamma(ring.particle) / 2.0 / pi * ring.energy**4 * ring.beta**3
     integrals = np.zeros((5,))
 
     if twiss is None:
