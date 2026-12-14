@@ -211,6 +211,7 @@ class BeamLoadingElement(RFCavity, Collective):
         DFB_OpenLoop=bool,
         DFB_Gain=float,
         DFB_PhaseShift=float,
+        DFB_IIRCutoff=float,
         _beta=float,
         _wakefact=float,
         _nslice=int,
@@ -329,6 +330,16 @@ class BeamLoadingElement(RFCavity, Collective):
                 Default: Every.
             DFB_SampleNum (int): Number of buckets over which the cavity
                 voltage is averaged for the DFB. Default: SampleNum.
+            DFB_IIRCutoff (float): Cutoff frequency [Hz] of a first-order
+                low-pass (IIR) filter on the cavity voltage measured by the
+                DFB, as IIRCutoff for the PI loop. 0 (default): no filter,
+                as in mbtrack2. A cutoff between the synchrotron and the
+                revolution frequency keeps the DFB acting on the coherent
+                synchrotron motion but stops it following the transient
+                beam loading at the revolution harmonics, which lowers the
+                peak generator power (see Pgen_peak). The filter adds phase
+                lag, so the stable DFB_PhaseShift may change. Applied when
+                the DFB is initialised.
         Returns:
             bl_elem (Element): beam loading element
         """
@@ -411,6 +422,7 @@ class BeamLoadingElement(RFCavity, Collective):
         # Initialise DFB Parameters
         self.DFB_Gain = kwargs.pop("DFB_Gain", 0.0)
         self.DFB_PhaseShift = kwargs.pop("DFB_PhaseShift", 0.0)
+        self.DFB_IIRCutoff = kwargs.pop("DFB_IIRCutoff", 0.0)
         self._DFB_delay, self._DFB_every, self._DFB_samplenum = self._check_fb_params(
             kwargs.pop("DFB_Delay", self._delay),
             kwargs.pop("DFB_Every", self._every),
@@ -690,6 +702,8 @@ class BeamLoadingElement(RFCavity, Collective):
         self._DFB_ig_phasor = np.zeros((self.ring_harmonic_number, 2), order="F")
 
         self._DFB_init = np.zeros(1)
+        self._DFB_IIRcoef = np.zeros(1)
+        self._DFB_IIRout = np.zeros(2)
 
     @property
     def Delay(self):

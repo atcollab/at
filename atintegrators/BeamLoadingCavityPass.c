@@ -60,6 +60,7 @@ struct elem
   double *dfb_ig_phasor;
   int dfb_delay, dfb_samplenum, dfb_every, dfb_recordsize;
   double *dfb_init;
+  double dfb_cutoff; double *dfb_iircoef; double *dfb_iirout;
   }; 
 
 
@@ -227,6 +228,9 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
     double *dfb_vc_previous_real = Elem->dfb_vc_previous;
     double *dfb_vc_previous_imag = Elem->dfb_vc_previous + dfb_samplenum;
     double *dfb_init = Elem->dfb_init;
+    double dfb_cutoff = Elem->dfb_cutoff;
+    double *dfb_iircoef = Elem->dfb_iircoef;
+    double *dfb_iirout = Elem->dfb_iirout;
         
     // End of loading element attributes.    
             
@@ -389,6 +393,10 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                              dfb_open ? 0.0 : dfb_gain, dfb_phase_shift_relative,
                              psi, rshunt, ring_harmn, dfb_recordsize,
                              vcav_set[0], vcav_set[1], FFconst);
+                    /* DFB low-pass filter, starting from the initial Vc */
+                    init_IIR(dfb_cutoff, dfb_iircoef, dfb_iirout, T1, dfb_every, 0.0);
+                    dfb_iirout[0] = dfb_vc_record_real[0];
+                    dfb_iirout[1] = dfb_vc_record_imag[0];
                     dfb_init[0] = 1.0;
                 }
 
@@ -424,6 +432,7 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                               filling_time, kloss, T1,
                               vgen_arr, open, dfb_open,
                               dfb_phase_shift_relative,
+                              dfb_iircoef, dfb_iirout,
                               ring_harmn);
                 }
             }
@@ -494,6 +503,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         double *IIRout;
         
         double dfb_gain, dfb_phaseshift, *dfb_init;
+        double dfb_cutoff, *dfb_iircoef, *dfb_iirout;
         long *dfb_samplestart;
         double *dfb_vc_previous;
         double *dfb_vc_record;
@@ -556,6 +566,9 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         dfb_vc_record=atGetOptionalDoubleArray(ElemData,"_DFB_vc_record"); check_error();        
         dfb_ig_phasor=atGetOptionalDoubleArray(ElemData,"_DFB_ig_phasor"); check_error();        
         dfb_init=atGetOptionalDoubleArray(ElemData,"_DFB_init"); check_error();        
+        dfb_cutoff=atGetOptionalDouble(ElemData,"DFB_IIRCutoff",0.0); check_error();
+        dfb_iircoef=atGetOptionalDoubleArray(ElemData,"_DFB_IIRcoef"); check_error();
+        dfb_iirout=atGetOptionalDoubleArray(ElemData,"_DFB_IIRout"); check_error();
 
                 
         ig_phasor=atGetOptionalDoubleArray(ElemData,"_ig_phasor"); check_error();
@@ -651,6 +664,9 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->dfb_phaseshift=dfb_phaseshift;
         Elem->dfb_openloop = dfb_openloop;        
         Elem->dfb_init = dfb_init;
+        Elem->dfb_cutoff = dfb_cutoff;
+        Elem->dfb_iircoef = dfb_iircoef;
+        Elem->dfb_iirout = dfb_iirout;
         Elem->dfb_vc_previous = dfb_vc_previous;
         Elem->dfb_vc_record = dfb_vc_record;
         Elem->dfb_samplestart=dfb_samplestart;
@@ -732,6 +748,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       long *samplestart;
 
       double dfb_gain, dfb_phaseshift, *dfb_init;
+      double dfb_cutoff, *dfb_iircoef, *dfb_iirout;
       long *dfb_samplestart;
       double *dfb_vc_previous;
       double *dfb_vc_record;
@@ -803,6 +820,9 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       dfb_vc_previous=atGetOptionalDoubleArray(ElemData,"_DFB_vc_previous"); check_error();
       dfb_vc_record=atGetOptionalDoubleArray(ElemData,"_DFB_vc_record"); check_error();        
       dfb_init=atGetOptionalDoubleArray(ElemData,"_DFB_init"); check_error();        
+      dfb_cutoff=atGetOptionalDouble(ElemData,"DFB_IIRCutoff",0.0); check_error();
+      dfb_iircoef=atGetOptionalDoubleArray(ElemData,"_DFB_IIRcoef"); check_error();
+      dfb_iirout=atGetOptionalDoubleArray(ElemData,"_DFB_IIRout"); check_error();
       dfb_ig_phasor=atGetOptionalDoubleArray(ElemData,"_DFB_ig_phasor"); check_error();
       dfb_gain=atGetOptionalDouble(ElemData,"DFB_Gain",0.0); check_error();
       dfb_phaseshift=atGetOptionalDouble(ElemData,"DFB_PhaseShift",0.0); check_error();
@@ -881,6 +901,9 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       Elem->IIRout=IIRout;
       
       Elem->dfb_init = dfb_init;
+      Elem->dfb_cutoff = dfb_cutoff;
+      Elem->dfb_iircoef = dfb_iircoef;
+      Elem->dfb_iirout = dfb_iirout;
       Elem->dfb_vc_previous = dfb_vc_previous;
       Elem->dfb_vc_record = dfb_vc_record;
       Elem->dfb_samplestart=dfb_samplestart;
@@ -940,7 +963,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
                                 
       if(nlhs>1) /* optional fields */
       {
-          plhs[1] = mxCreateCellMatrix(37,1);
+          plhs[1] = mxCreateCellMatrix(40,1);
           mxSetCell(plhs[1],0,mxCreateString("TimeLag"));
           mxSetCell(plhs[1],1,mxCreateString("ZCuts"));
           mxSetCell(plhs[1],2,mxCreateString("TunerOffset"));
@@ -978,6 +1001,9 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
           mxSetCell(plhs[1],34,mxCreateString("DFB_Gain"));
           mxSetCell(plhs[1],35,mxCreateString("DFB_PhaseShift"));
           mxSetCell(plhs[1],36,mxCreateString("DFB_OpenLoop"));
+          mxSetCell(plhs[1],37,mxCreateString("DFB_IIRCutoff"));
+          mxSetCell(plhs[1],38,mxCreateString("_DFB_IIRcoef"));
+          mxSetCell(plhs[1],39,mxCreateString("_DFB_IIRout"));
       }
   }
   else

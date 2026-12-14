@@ -499,6 +499,7 @@ void track_DFB(double *dfb_vc_record_real, double *dfb_vc_record_imag,
                double filling_time, double kloss, double T1,
                double *vgen_arr, bool open, bool dfb_open,
                double dfb_phase_shift_relative,
+               double *dfb_iircoef, double *dfb_iirout,
                int ring_harmn){
     /*
     vc_list = np.concatenate(
@@ -578,8 +579,10 @@ void track_DFB(double *dfb_vc_record_real, double *dfb_vc_record_imag,
         
         window_start = index;
         mean_vc = vc_sum / dfb_samplenum;
-        dfb_vc_record_real[0] = creal(mean_vc);
-        dfb_vc_record_imag[0] = cimag(mean_vc);                                    
+        /* low-pass filter (as the PI loop); coefficient 1 = no filter */
+        IIR(mean_vc, dfb_iircoef, dfb_iirout);
+        dfb_vc_record_real[0] = dfb_iirout[0];
+        dfb_vc_record_imag[0] = dfb_iirout[1];
     }
 
     dfb_samplestart[0] = index - ring_harmn;
