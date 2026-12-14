@@ -271,7 +271,7 @@ def _bl_ring(hmba_lattice, fbmode, buffersize=0, **kwargs):
     return ring, rin
 
 
-@pytest.mark.skipif("win" in platform, reason="beam loading not on Windows")
+@pytest.mark.skipif(platform.startswith("win"), reason="beam loading not on Windows")
 def test_pi_dfb_zero_gain(hmba_lattice):
     """PI_DFB with DFB_Gain=0 reduces to PROP_INTEGRAL."""
     ring_pi, rin_pi = _bl_ring(hmba_lattice, FeedbackMode.PROP_INTEGRAL)
@@ -287,7 +287,7 @@ def test_pi_dfb_zero_gain(hmba_lattice):
     assert_close(cav_dfb.Vgen, cav_pi.Vgen, rtol=1e-9)
 
 
-@pytest.mark.skipif("win" in platform, reason="beam loading not on Windows")
+@pytest.mark.skipif(platform.startswith("win"), reason="beam loading not on Windows")
 def test_pi_dfb(hmba_lattice):
     """DFB active: stable tracking, it changes the generator, diagnostics defined."""
     ring_pi, rin_pi = _bl_ring(hmba_lattice, FeedbackMode.PROP_INTEGRAL)
@@ -327,7 +327,7 @@ def test_pi_dfb(hmba_lattice):
     )
 
 
-@pytest.mark.skipif("win" in platform, reason="beam loading not on Windows")
+@pytest.mark.skipif(platform.startswith("win"), reason="beam loading not on Windows")
 @pytest.mark.parametrize(
     "fbmode", (FeedbackMode.PROP, FeedbackMode.PROP_INTEGRAL, FeedbackMode.PI_DFB)
 )

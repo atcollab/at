@@ -132,7 +132,6 @@ void init_DFB(double *vbunch,
     */
     int idx;
     double tmp = 0.0;
-    double vc_tmp_arr[ring_harmn*2];
 
 
     double complex vc_tmp = 0.0 + _Complex_I * 0.0;
@@ -144,26 +143,24 @@ void init_DFB(double *vbunch,
 
     double complex phase_shift_ri = cos(dfb_phase_shift_relative) + _Complex_I * sin(dfb_phase_shift_relative);
         
-    for(idx=0;idx<ring_harmn;idx++){
-        tmp += sqrt(vbunch[idx]*vbunch[idx]+ vbunch[idx+ring_harmn]*vbunch[idx+ring_harmn]);
+    /* PI correction already in ig_phasor (ig_phasor - FFconst): kept out of
+       the new FFconst, else re-initialising mid-run counts it twice */
+    double pi_real = 0.0, pi_imag = 0.0;
+    if(FF){
+        for(idx=0;idx<ring_harmn;idx++){
+            pi_real += (ig_phasor_real[idx] - FFconst[0]) / ring_harmn;
+            pi_imag += (ig_phasor_imag[idx] - FFconst[1]) / ring_harmn;
+        }
     }
 
-    if(tmp==0.0){
-        for(idx=0;idx<ring_harmn;idx++){
-            vc_tmp_arr[idx] = creal(vc_phasor);
-            vc_tmp_arr[idx+ring_harmn] = cimag(vc_phasor);
-        }
-    }else{
-        for(idx=0;idx<ring_harmn;idx++){
-            vc_tmp_arr[idx] = cavity_phasor_record_real[idx];
-            vc_tmp_arr[idx+ring_harmn] = cavity_phasor_record_imag[idx];
-        }
-    }
-    
-   
     for(idx=0;idx<ring_harmn;idx++){
-        vc_tmp = vc_tmp_arr[idx] + _Complex_I*vc_tmp_arr[idx+ring_harmn];
-        
+        tmp += vbunch[idx];    /* vbunch is (amplitude, phase): amplitudes only */
+    }
+
+    for(idx=0;idx<ring_harmn;idx++){
+        /* no beam: set point, else the cavity record of the bucket */
+        vc_tmp = (tmp==0.0) ? vc_phasor
+               : cavity_phasor_record_real[idx] + _Complex_I*cavity_phasor_record_imag[idx];
         dfb_vg = dfb_gain * vc_tmp * phase_shift_ri;
         ig_phasor_tmp = Vg2Ig(dfb_vg, psi, rshunt); 
         dfb_ig_phasor_real[idx] = creal(ig_phasor_tmp);
@@ -200,6 +197,8 @@ void init_DFB(double *vbunch,
             FFconst[0] += ig_phasor_real[idx] / ring_harmn;
             FFconst[1] += ig_phasor_imag[idx] / ring_harmn;
         }
+        FFconst[0] -= pi_real;
+        FFconst[1] -= pi_imag;
     }
 }
 

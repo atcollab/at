@@ -228,6 +228,10 @@ class BeamLoadingElement(RFCavity, Collective):
         _every=int,
         _samplenum=int,
         _recordsize=int,
+        _DFB_delay=int,
+        _DFB_every=int,
+        _DFB_samplenum=int,
+        _DFB_recordsize=int,
     )
 
     def __init__(
@@ -323,7 +327,8 @@ class BeamLoadingElement(RFCavity, Collective):
                 current but do not apply it. Default False.
             DFB_Gain (float): Gain of the Direct RF Feedback. Default 0.
             DFB_PhaseShift (float): Phase shift of the DFB [rad]. The phase
-                applied is psi - DFB_PhaseShift. Default 0.
+                applied is DFB_PhaseShiftRelative = psi - DFB_PhaseShift.
+                Default 0.
             DFB_Delay (int): Loop delay of the DFB [buckets].
                 Default: Delay.
             DFB_Every (int): Sampling and clock period of the DFB [buckets].
@@ -411,7 +416,7 @@ class BeamLoadingElement(RFCavity, Collective):
         self._FFconst = np.zeros(2)
         self._I_record = np.zeros(2)
         self.OpenLoop = int(kwargs.pop("OpenLoop", 0))
-        self.DFB_OpenLoop = int(kwargs.pop("DFB_OpenLoop", 0))
+        self._DFB_openloop = bool(kwargs.pop("DFB_OpenLoop", 0))
 
         # Initlise CavityMode=Passive parameters
         self.detune = detune
@@ -420,9 +425,10 @@ class BeamLoadingElement(RFCavity, Collective):
         self._passive_vset = kwargs.pop("PassiveVoltage", 0.0)
 
         # Initialise DFB Parameters
-        self.DFB_Gain = kwargs.pop("DFB_Gain", 0.0)
-        self.DFB_PhaseShift = kwargs.pop("DFB_PhaseShift", 0.0)
-        self.DFB_IIRCutoff = kwargs.pop("DFB_IIRCutoff", 0.0)
+        # private storage: the public properties re-initialise the DFB
+        self._DFB_gain = float(kwargs.pop("DFB_Gain", 0.0))
+        self._DFB_phaseshift = float(kwargs.pop("DFB_PhaseShift", 0.0))
+        self._DFB_iircutoff = float(kwargs.pop("DFB_IIRCutoff", 0.0))
         self._DFB_delay, self._DFB_every, self._DFB_samplenum = self._check_fb_params(
             kwargs.pop("DFB_Delay", self._delay),
             kwargs.pop("DFB_Every", self._every),
@@ -730,17 +736,56 @@ class BeamLoadingElement(RFCavity, Collective):
         self._init_dfb_buffers()
 
     @property
-    def phase_shift(self) -> float:
-        """
-        Return phase shift applied to DFB.
-        Defined as self.cav_res.psi - self.DFB_phase_shift.
-        """
+    def DFB_Gain(self):
+        """Gain of the DFB. Setting it re-initialises the DFB."""
+        return self._DFB_gain
+
+    @DFB_Gain.setter
+    def DFB_Gain(self, value):
+        self._DFB_gain = float(value)
+        self._init_dfb_buffers()
+
+    @property
+    def DFB_PhaseShift(self):
+        """Phase shift of the DFB [rad]. Setting it re-initialises the DFB."""
+        return self._DFB_phaseshift
+
+    @DFB_PhaseShift.setter
+    def DFB_PhaseShift(self, value):
+        self._DFB_phaseshift = float(value)
+        self._init_dfb_buffers()
+
+    @property
+    def DFB_OpenLoop(self):
+        """DFB current computed but not applied. Setting it re-initialises the DFB."""
+        return self._DFB_openloop
+
+    @DFB_OpenLoop.setter
+    def DFB_OpenLoop(self, value):
+        self._DFB_openloop = bool(value)
+        self._init_dfb_buffers()
+
+    @property
+    def DFB_IIRCutoff(self):
+        """Cutoff of the DFB low-pass filter [Hz]. Setting it re-initialises the DFB."""
+        return self._DFB_iircutoff
+
+    @DFB_IIRCutoff.setter
+    def DFB_IIRCutoff(self, value):
+        self._DFB_iircutoff = float(value)
+        self._init_dfb_buffers()
+
+    @property
+    def DFB_PhaseShiftRelative(self) -> float:
+        """Phase shift applied by the DFB [rad]: psi - DFB_PhaseShift,
+        with psi the cavity detuning angle Vgen[2]."""
         return self.Vgen[2] - self.DFB_PhaseShift
 
     @property
-    def DFB_psi(self) -> float:
+    def DFB_psi(self) -> float | None:
         """
         Return detuning angle value with Direct RF feedback in [rad].
+        None until the DFB is initialised by tracking.
 
         Fig. 4 of Akai, PRAB 25, 102002 (2022), see FeedbackMode [3].
         """
@@ -751,13 +796,15 @@ class BeamLoadingElement(RFCavity, Collective):
 
             phase_generator = np.mean(self._ig_phasor_record, axis=0)
             phase_generator = np.angle(phase_generator[0] + 1j * phase_generator[1])
-            value = phase_cavity - phase_generator
+            # wrapped to (-pi, pi]: the two angles can straddle the branch cut
+            value = np.angle(np.exp(1j * (phase_cavity - phase_generator)))
         return value
 
     @property
-    def DFB_alpha(self) -> float:
+    def DFB_alpha(self) -> float | None:
         """
-        Return the amplitude ratio alpha of the DFB.
+        Return the amplitude ratio alpha of the DFB in [dB].
+        None until the DFB is initialised by tracking.
 
         Near Eq. (13) of Akai, PRAB 25, 102002 (2022), see FeedbackMode [3].
         """
@@ -774,9 +821,10 @@ class BeamLoadingElement(RFCavity, Collective):
         return value
 
     @property
-    def DFB_gamma(self) -> float:
+    def DFB_gamma(self) -> float | None:
         """
         Return the gain gamma of the DFB.
+        None until the DFB is initialised by tracking.
 
         Near Eq. (13) of Akai, PRAB 25, 102002 (2022), see FeedbackMode [3].
         """
@@ -793,11 +841,12 @@ class BeamLoadingElement(RFCavity, Collective):
         return value
 
     @property
-    def DFB_Rs(self) -> float:
+    def DFB_Rs(self) -> float | None:
         """
         Return the unloaded shunt impedance with the DFB in [ohm]
         (same definition as mbtrack2). Diagnostic only, not used by the
         feedback. Divide by (1 + CavityBeta) for the loaded value.
+        None until the DFB is initialised by tracking.
 
         Eq. (15) of Akai, PRAB 25, 102002 (2022), see FeedbackMode [3].
         """

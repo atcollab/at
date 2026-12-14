@@ -279,7 +279,7 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
        loop has filled generator_phasor_record. Otherwise the scalar kick. */
     int bunch_by_bunch = 0;
     #ifndef _MSC_VER
-    bunch_by_bunch = (cavitymode==1 && fbmode>=2 && pil_init[0]!=0) &&
+    bunch_by_bunch = (cavitymode==1 && fbmode>=2 && pil_init && pil_init[0]!=0) &&
         trackRFCavityBunches(r_in, le, -fabs(charge)/energy, rffreq, harmn, tlag,
                              tot_lag_phase, nturn, circumference/(betarel*C0),
                              invbetagamma2, num_particles, nbunch, fillpattern,
@@ -323,6 +323,11 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                
         // First write the values to the buffer
         if(buffersize>0){
+            write_buffer(vbeam_set, vbeam_buffer, 2, buffersize);
+            write_buffer(vgen_arr, vgen_buffer, 3, buffersize);
+            write_buffer(vbunch, vbunch_buffer, 2*ring_harmn, buffersize);
+        }
+        if(buffersize>0 && vgen_bunch_buffer){
             /* generator phasor seen by each bucket this turn, stored as vbunch:
                (amplitude, carg) at the bucket centre shifted by ts, same frame,
                so Vcav[k] = Vbunch[k] + Vgen_bunch[k] as complex phasors.
@@ -335,9 +340,6 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                 vgen_bunch[i] = cabs(gk);
                 vgen_bunch[i+ring_harmn] = carg(gk);
             }
-            write_buffer(vbeam_set, vbeam_buffer, 2, buffersize);
-            write_buffer(vgen_arr, vgen_buffer, 3, buffersize);
-            write_buffer(vbunch, vbunch_buffer, 2*ring_harmn, buffersize);
             write_buffer(vgen_bunch, vgen_bunch_buffer, 2*ring_harmn, buffersize);
         }
 
@@ -350,7 +352,7 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                 // If FBMode=PROP
                 update_vgen(vcav_set, vgen_arr, vcav_meas, gain[0], gain[1], VoltDelay, PhaseDelay, delay, open);
             }
-            else{
+            else if(fbmode==2 || fbmode==3){
                 // If FBMode=PROP_INTEGRAL or FBMode=PI_DFB
                 if(pil_init[0]==0){
                     // The PI loop must be initialised in all cases
@@ -379,7 +381,7 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                                                generator_phasor_record_real, generator_phasor_record_imag,
                                                ring_harmn); 
 
-                if(dfb_init[0]==0 && fbmode==3){
+                if(fbmode==3 && dfb_init[0]==0){
                     // if DFB is used then initialise it
                     init_DFB(vbunch,
                              cavity_phasor_record_real, cavity_phasor_record_imag,
@@ -536,7 +538,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         vgen_buffer=atGetDoubleArray(ElemData,"_vgen_buffer"); check_error();
         vbeam_buffer=atGetDoubleArray(ElemData,"_vbeam_buffer"); check_error();
         vbunch_buffer=atGetDoubleArray(ElemData,"_vbunch_buffer"); check_error();
-        vgen_bunch_buffer=atGetDoubleArray(ElemData,"_vgen_bunch_buffer"); check_error();
+        vgen_bunch_buffer=atGetOptionalDoubleArray(ElemData,"_vgen_bunch_buffer"); check_error();
         
         phis=atGetDouble(ElemData,"_phis"); check_error();
         ts=atGetDouble(ElemData,"_ts"); check_error();
@@ -781,7 +783,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       vgen_buffer=atGetDoubleArray(ElemData,"_vgen_buffer"); check_error();
       vbeam_buffer=atGetDoubleArray(ElemData,"_vbeam_buffer"); check_error();
       vbunch_buffer=atGetDoubleArray(ElemData,"_vbunch_buffer"); check_error();
-      vgen_bunch_buffer=atGetDoubleArray(ElemData,"_vgen_bunch_buffer"); check_error();
+      vgen_bunch_buffer=atGetOptionalDoubleArray(ElemData,"_vgen_bunch_buffer"); check_error();
       phis=atGetDouble(ElemData,"_phis"); check_error();
       ts=atGetDouble(ElemData,"_ts"); check_error();
       openloop=atGetLong(ElemData,"OpenLoop"); check_error();
@@ -931,7 +933,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
   else if (nrhs == 0)
   {   /* return list of required fields */
 
-      plhs[0] = mxCreateCellMatrix(28,1);
+      plhs[0] = mxCreateCellMatrix(27,1);
       mxSetCell(plhs[0],0,mxCreateString("Length"));
       mxSetCell(plhs[0],1,mxCreateString("Energy"));
       mxSetCell(plhs[0],2,mxCreateString("Frequency"));
@@ -959,11 +961,10 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       mxSetCell(plhs[0],24,mxCreateString("_ts"));
       mxSetCell(plhs[0],25,mxCreateString("OpenLoop"));
       mxSetCell(plhs[0],26,mxCreateString("TunerGain"));
-      mxSetCell(plhs[0],27,mxCreateString("_vgen_bunch_buffer"));
                                 
       if(nlhs>1) /* optional fields */
       {
-          plhs[1] = mxCreateCellMatrix(40,1);
+          plhs[1] = mxCreateCellMatrix(41,1);
           mxSetCell(plhs[1],0,mxCreateString("TimeLag"));
           mxSetCell(plhs[1],1,mxCreateString("ZCuts"));
           mxSetCell(plhs[1],2,mxCreateString("TunerOffset"));
@@ -1004,6 +1005,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
           mxSetCell(plhs[1],37,mxCreateString("DFB_IIRCutoff"));
           mxSetCell(plhs[1],38,mxCreateString("_DFB_IIRcoef"));
           mxSetCell(plhs[1],39,mxCreateString("_DFB_IIRout"));
+          mxSetCell(plhs[1],40,mxCreateString("_vgen_bunch_buffer"));
       }
   }
   else
