@@ -70,6 +70,7 @@ void write_buffer(double *data, double *buffer, int datasize, int buffersize){
     memcpy(buffer + datasize*(buffersize-1), data, datasize*sizeof(double));
 }
 
+#ifndef _MSC_VER   /* VLAs; the PI/DFB feedback is not compiled with MSVC */
 /* Generator kick bunch by bunch, as in mbtrack2: the bunch in bucket k sees
    generator_phasor_record[k]. vgen_k and theta_g_k use the same transform as
    Ig2Vg, so a uniform record gives exactly the scalar trackRFCavity kick.
@@ -106,6 +107,7 @@ static int trackRFCavityBunches(double *r_in, double le, double norm, double fre
     }
     return 1;
 }
+#endif
    
 
 void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
@@ -271,12 +273,15 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
     */
     /* PROP_INTEGRAL and PI_DFB: generator voltage bunch by bunch, once the PI
        loop has filled generator_phasor_record. Otherwise the scalar kick. */
-    int bunch_by_bunch = (cavitymode==1 && fbmode>=2 && pil_init[0]!=0) &&
+    int bunch_by_bunch = 0;
+    #ifndef _MSC_VER
+    bunch_by_bunch = (cavitymode==1 && fbmode>=2 && pil_init[0]!=0) &&
         trackRFCavityBunches(r_in, le, -fabs(charge)/energy, rffreq, harmn, tlag,
                              tot_lag_phase, nturn, circumference/(betarel*C0),
                              invbetagamma2, num_particles, nbunch, fillpattern,
                              ring_harmn, generator_phasor_record_real,
                              generator_phasor_record_imag);
+    #endif
     if (!bunch_by_bunch)
         trackRFCavity(r_in, le, -fabs(charge)*vgen/energy, rffreq, harmn, tlag, -gen_phase - tot_lag_phase, nturn, circumference/(betarel*C0), invbetagamma2, num_particles);
 
@@ -380,7 +385,8 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                              dfb_vc_record_real, dfb_vc_record_imag,
                              dfb_vc_previous_real, dfb_vc_previous_imag,
                              dfb_samplestart, FF, dfb_samplenum,
-                             dfb_gain, dfb_phase_shift_relative,
+                             /* open DFB: nothing subtracted from ig, as PROP_INTEGRAL */
+                             dfb_open ? 0.0 : dfb_gain, dfb_phase_shift_relative,
                              psi, rshunt, ring_harmn, dfb_recordsize,
                              vcav_set[0], vcav_set[1], FFconst);
                     dfb_init[0] = 1.0;
