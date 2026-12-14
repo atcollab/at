@@ -118,6 +118,7 @@ _PASS_MAP: dict[str, str] = {
     "CorrectorPass": "Corrector",
     "CavityPass": "RFCavity",
     "RFCavityPass": "RFCavity",
+    "AccelStructurePass": "AccelStructure",
     "ThinMPolePass": "ThinMultipole",
     "Matrix66Pass": "M66",
     "AperturePass": "Aperture",
@@ -285,6 +286,9 @@ def element_from_dict(
     try:
         cls = _CLASS_MAP[classname.lower()]
     except KeyError:
+        _CLASS_MAP.update((c.__name__.lower(), c) for c in Element.subclasses())
+    cls = _CLASS_MAP.get(classname.lower())
+    if cls is None:
         if dct.get("Length", 0.0) > 0:
             cls = Drift
             dct["PassMethod"] = "DriftPass"

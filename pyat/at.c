@@ -634,6 +634,7 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
                 *elemdata = (*integrator)(*element, *elemdata, drin, num_particles, &param);
                 if (!*elemdata) return print_error(elem_index, rout);       /* trackFunction failed */
             }
+            invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
             /* non-relativistic time of flight, exit half */
             atVelocityShift(drin, num_particles, 0.5*(*elem_length), invbetagamma2);
             if (losses) {
@@ -755,6 +756,7 @@ static PyObject *at_elempass(PyObject *self, PyObject *args, PyObject *kwargs)
         if (!elem_data) return NULL;
         free(elem_data);
     }
+    invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
     atVelocityShift(drin, num_particles, 0.5*length, invbetagamma2);
     Py_INCREF(rin);
     return (PyObject *) rin;

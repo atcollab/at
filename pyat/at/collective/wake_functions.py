@@ -99,3 +99,23 @@ def transverse_reswall_wf(srange, yokoya_factor, length, rvac, conduct, beta):
     wake[srange <= 0] = 0.0
 
     return wake
+
+
+def bane_long_wf(srange, iris_radius, gap, cell_length):
+    """Longitudinal short-range wake per unit length of a periodic structure (K. Bane, SLAC-PUB-9663)."""
+    z0 = 119.9169832 * numpy.pi
+    s00 = 0.41 * iris_radius**1.8 * gap**1.6 / cell_length**2.4
+    wake = z0 * clight / (numpy.pi * iris_radius**2) * numpy.exp(-numpy.sqrt(numpy.abs(srange) / s00))
+    wake[srange < 0] = 0.0
+    wake[srange == 0] *= 0.5
+    return wake
+
+
+def bane_trans_wf(srange, iris_radius, gap, cell_length):
+    """Transverse dipole short-range wake per unit length of a periodic structure (K. Bane, SLAC-PUB-9663)."""
+    z0 = 119.9169832 * numpy.pi
+    s0 = 0.169 * iris_radius**1.79 * gap**0.38 / cell_length**1.17
+    root = numpy.sqrt(numpy.abs(srange) / s0)
+    wake = -4 * z0 * clight * s0 / (numpy.pi * iris_radius**4) * (1 - (1 + root) * numpy.exp(-root))
+    wake[srange < 0] = 0.0
+    return wake
