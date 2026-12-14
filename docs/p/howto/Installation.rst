@@ -94,16 +94,37 @@ PyAT can be compiled for parallel processing. See :ref:`parallel`
 Optimised build for the local processor
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 The magnet integrators process particles in blocks, using the vector (SIMD)
-instructions of the processor. The binary distribution only uses the
-instructions available on all processors of its architecture. Building for the
-processor of the machine, or for a given instruction set, enables wider vector
-instructions (for instance AVX2 or AVX-512 on x86-64). With AVX2, tracking many
-particles is typically 1.5 to 2 times faster than with the binary distribution.
-Results are identical: fused multiply-add contraction is disabled.
+instructions of the processor. By default, the binary distribution and builds
+from source only use the instructions available on all processors of their
+architecture: SSE2 on x86-64 (2 double-precision numbers per instruction) and
+NEON on arm64. Building for a more recent instruction set enables wider vector
+instructions. Results are identical whatever the target: fused multiply-add
+contraction is disabled.
 
-The target architecture is given either by setting a ``MARCH`` environment
-variable or by specifying the ``march`` configuration option. From the PyPI
-repository::
+The target architecture is given by the ``march`` option, passed to the
+compiler as ``-march``. Useful values on x86-64:
+
+==============  =======================  ===============================================
+``march``       Vector instructions      Processors
+==============  =======================  ===============================================
+(not set)       SSE2, 2 doubles          all x86-64 processors
+``x86-64-v3``   AVX2, 4 doubles          Intel since Haswell (2013), AMD since Zen (2017)
+``x86-64-v4``   AVX-512, 8 doubles       Intel Xeon since Skylake-SP, AMD since Zen 4
+``native``      all those of the         the processor of the build machine
+                build machine
+==============  =======================  ===============================================
+
+``x86-64-v2`` brings no gain over the default: its vectors have the same width.
+Most recent Intel desktop and laptop processors do not support AVX-512. On
+Linux, the instruction sets of the processor are listed by ``lscpu`` (flags
+``avx2`` and ``avx512f``).
+
+When tracking many particles, AVX2 is typically 1.5 to 2 times faster than the
+default build, and AVX-512 adds 10 to 15 %. Single-particle tracking is not
+affected.
+
+The option is given either by setting a ``MARCH`` environment variable or by
+specifying the ``march`` configuration option. From the PyPI repository::
 
     pip install --no-binary accelerator-toolbox --config-settings march=native accelerator-toolbox
 
