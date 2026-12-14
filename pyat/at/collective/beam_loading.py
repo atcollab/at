@@ -35,7 +35,7 @@ class CavityMode(IntEnum):
 class FeedbackMode(IntEnum):
     """
     The feedback modules implemented in PyAT are based on the implementation
-    in Mbtrack2 [1]. 
+    in Mbtrack2 [1].
 
     FeedbackMode.PROP means the feedback is only using the most recent
     turn, and the delta is applied each turn multiplied by Gain[0]
@@ -55,7 +55,8 @@ class FeedbackMode(IntEnum):
 
     FeedbackMode.PI_DFB is the PROP_INTEGRAL loop combined with a Direct
     RF Feedback (DFB) acting on the generator current [3, 4]. The PI loop
-    is always active: to use the DFB alone, set Gain=[0, 0], so the PI part reduces to the feedforward constant.
+    is always active: to use the DFB alone, set Gain=[0, 0], so the PI part
+    reduces to the feedforward constant.
     As for PROP_INTEGRAL, the generator voltage is applied bunch by bunch.
 
     References:
@@ -400,7 +401,7 @@ class BeamLoadingElement(RFCavity, Collective):
         self._I_record = np.zeros(2)
         self.OpenLoop = int(kwargs.pop("OpenLoop", 0))
         self.DFB_OpenLoop = int(kwargs.pop("DFB_OpenLoop", 0))
-        
+
         # Initlise CavityMode=Passive parameters
         self.detune = detune
 
@@ -411,7 +412,9 @@ class BeamLoadingElement(RFCavity, Collective):
         self.DFB_Gain = kwargs.pop("DFB_Gain", 0.0)
         self.DFB_PhaseShift = kwargs.pop("DFB_PhaseShift", 0.0)
         self._DFB_delay, self._DFB_every, self._DFB_samplenum = self._check_fb_params(
-            kwargs.pop("DFB_Delay", self._delay), kwargs.pop("DFB_Every", self._every), kwargs.pop("DFB_SampleNum", self._samplenum)
+            kwargs.pop("DFB_Delay", self._delay),
+            kwargs.pop("DFB_Every", self._every),
+            kwargs.pop("DFB_SampleNum", self._samplenum),
         )
         ####################################
         ### Next we perform all the checks #
@@ -506,13 +509,13 @@ class BeamLoadingElement(RFCavity, Collective):
 
         # these big chaps are all for the memory assignment in C
         self._ig_phasor = np.zeros((ring.harmonic_number, 2), order="F")
-        self._ig_phasor_record = np.zeros((ring.harmonic_number, 2), order='F')
+        self._ig_phasor_record = np.zeros((ring.harmonic_number, 2), order="F")
         self._generator_phasor_record = np.zeros((ring.harmonic_number, 2), order="F")
         self._cavity_phasor_record = np.zeros((ring.harmonic_number, 2), order="F")
 
         self._samplestart = np.zeros(1, dtype=np.int64)
         self._DFB_samplestart = np.zeros(1, dtype=np.int64)
-        
+
     def is_compatible(self, other):
         return False
 
@@ -684,10 +687,9 @@ class BeamLoadingElement(RFCavity, Collective):
         self._DFB_vc_previous = np.zeros((self._DFB_samplenum, 2), order="F")
         self._DFB_vc_record = np.zeros((self._DFB_recordsize, 2), order="F")
 
-        self._DFB_ig_phasor = np.zeros((self.ring_harmonic_number, 2), order='F')
-        
-        self._DFB_init = np.zeros(1)
+        self._DFB_ig_phasor = np.zeros((self.ring_harmonic_number, 2), order="F")
 
+        self._DFB_init = np.zeros(1)
 
     @property
     def Delay(self):
@@ -730,14 +732,13 @@ class BeamLoadingElement(RFCavity, Collective):
         """
         value = None
         if self._DFB_init:
-            phase_cavity = np.mean(self._cavity_phasor_record,axis=0)
-            phase_cavity = np.angle(phase_cavity[0] + 1j*phase_cavity[1])
-            
+            phase_cavity = np.mean(self._cavity_phasor_record, axis=0)
+            phase_cavity = np.angle(phase_cavity[0] + 1j * phase_cavity[1])
+
             phase_generator = np.mean(self._ig_phasor_record, axis=0)
-            phase_generator = np.angle(phase_generator[0] +1j*phase_generator[1])
-            value = (phase_cavity - phase_generator)                     
+            phase_generator = np.angle(phase_generator[0] + 1j * phase_generator[1])
+            value = phase_cavity - phase_generator
         return value
-        
 
     @property
     def DFB_alpha(self) -> float:
@@ -749,14 +750,14 @@ class BeamLoadingElement(RFCavity, Collective):
         value = None
         if self._DFB_init:
             mean_ig_phasor = np.mean(self._ig_phasor_record, axis=0)
-            mean_ig_phasor = mean_ig_phasor[0] + 1j*mean_ig_phasor[1]
-                    
+            mean_ig_phasor = mean_ig_phasor[0] + 1j * mean_ig_phasor[1]
+
             mean_dfb_phasor = np.mean(self._DFB_ig_phasor, axis=0)
-            mean_dfb_phasor = mean_dfb_phasor[0] + 1j*mean_dfb_phasor[1]
-                    
-            fac = np.abs(mean_dfb_phasor / mean_ig_phasor )
+            mean_dfb_phasor = mean_dfb_phasor[0] + 1j * mean_dfb_phasor[1]
+
+            fac = np.abs(mean_dfb_phasor / mean_ig_phasor)
             value = 20 * np.log10(fac)
-        return value 
+        return value
 
     @property
     def DFB_gamma(self) -> float:
@@ -768,13 +769,13 @@ class BeamLoadingElement(RFCavity, Collective):
         value = None
         if self._DFB_init:
             mean_ig_phasor = np.mean(self._ig_phasor_record, axis=0)
-            mean_ig_phasor = mean_ig_phasor[0] + 1j*mean_ig_phasor[1]
-                    
+            mean_ig_phasor = mean_ig_phasor[0] + 1j * mean_ig_phasor[1]
+
             mean_dfb_phasor = np.mean(self._DFB_ig_phasor, axis=0)
-            mean_dfb_phasor = mean_dfb_phasor[0] + 1j*mean_dfb_phasor[1]        
-            
-            fac = np.abs(mean_dfb_phasor / mean_ig_phasor )
-            value = fac / (1-fac)
+            mean_dfb_phasor = mean_dfb_phasor[0] + 1j * mean_dfb_phasor[1]
+
+            fac = np.abs(mean_dfb_phasor / mean_ig_phasor)
+            value = fac / (1 - fac)
         return value
 
     @property
@@ -814,7 +815,6 @@ class BeamLoadingElement(RFCavity, Collective):
             self._DFB_delay, int(value), self._DFB_samplenum
         )
         self._init_dfb_buffers()
-        
 
     @property
     def SampleNum(self):
