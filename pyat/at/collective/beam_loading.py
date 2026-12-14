@@ -95,7 +95,7 @@ def add_beamloading(
         fbmode (FeedbackMode):  Feedback mode of an ACTIVE cavity, PROP
                 (default), PROP_INTEGRAL or PI_DFB
         buffersize (int):  Size of the history buffer for vbeam, vgen, vbunch
-                (default 0)
+                and vgen per bunch (default 0)
 
         Other keyword arguments (detune, feedback and tuner parameters) are
         passed to :py:class:`BeamLoadingElement`.
@@ -259,8 +259,8 @@ class BeamLoadingElement(RFCavity, Collective):
                 using get_timelag_fromU0. Defines the expected position of the
                 beam to be used for the beam loading setpoints.
             buffersize (int):  Size of the history buffer for vbeam, vgen,
-                vbunch (default 0). Not related to feedbacks, only data
-                storage.
+                vbunch and vgen per bunch (default 0). Not related to
+                feedbacks, only data storage.
 
             PassiveVoltage [V] (float): Voltage setpoint for the passive
                 cavity with feedback.
@@ -440,6 +440,7 @@ class BeamLoadingElement(RFCavity, Collective):
         self._vgen_buffer = np.zeros(1)
         self._vbeam_buffer = np.zeros(1)
         self._vbunch_buffer = np.zeros(1)
+        self._vgen_bunch_buffer = np.zeros(1)
 
         super().__init__(
             family_name, length, voltage, frequency, harmonic_number, energy, **kwargs
@@ -512,6 +513,9 @@ class BeamLoadingElement(RFCavity, Collective):
             self._vgen_buffer = np.zeros((3, self._buffersize), order="F")
             self._vbeam_buffer = np.zeros((2, self._buffersize), order="F")
             self._vbunch_buffer = np.zeros(
+                (self.ring_harmonic_number, 2, self._buffersize), order="F"
+            )
+            self._vgen_bunch_buffer = np.zeros(
                 (self.ring_harmonic_number, 2, self._buffersize), order="F"
             )
 
@@ -863,6 +867,17 @@ class BeamLoadingElement(RFCavity, Collective):
         return np.moveaxis(self._vbunch_buffer, 0, -1)
 
     @property
+    def Vgen_bunch_buffer(self):
+        """Stored generator voltage seen by each bucket (amplitude, phase).
+
+        Same layout, reference point (bucket centre shifted by ts) and phase
+        convention as Vbunch_buffer, so the cavity voltage of bucket k is the
+        complex sum of the two phasors. In PROP mode (or before the PI loop
+        is initialised) all buckets hold the scalar generator voltage.
+        """
+        return np.moveaxis(self._vgen_bunch_buffer, 0, -1)
+
+    @property
     def Nslice(self):
         """Number of slices per bunch."""
         return self._nslice
@@ -953,7 +968,7 @@ class BeamLoadingElement(RFCavity, Collective):
                 (default) for a cavity with active compensation, or
                 PASSIVE to only include the beam induced voltage
             buffersize (int):  Size of the history buffer for vbeam, vgen,
-                vbunch (default 0)
+                vbunch and vgen per bunch (default 0)
 
         Returns:
             bl_elem (Element): beam loading element

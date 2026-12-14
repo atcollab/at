@@ -41,6 +41,7 @@ struct elem
   double *vbeam_phasor; double *vbeam;
   double *vcav; double *vgen;
   double *vgen_buffer; double *vbeam_buffer; double *vbunch_buffer;
+  double *vgen_bunch_buffer;
   int samplenum; int every; int recordsize;
   int ff; double cutoff;
   double *ig_phasor;
@@ -126,6 +127,7 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
     double *vgen_buffer = Elem->vgen_buffer;
     double *vbeam_buffer = Elem->vbeam_buffer;
     double *vbunch_buffer = Elem->vbunch_buffer;
+    double *vgen_bunch_buffer = Elem->vgen_bunch_buffer;
 
     double *z_cuts = Elem->z_cuts;
     double *vbunch = Elem->vbunch;
@@ -312,10 +314,23 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                
         // First write the values to the buffer
         if(buffersize>0){
+            /* generator phasor seen by each bucket this turn, stored as vbunch:
+               (amplitude, carg) at the bucket centre shifted by ts, same frame,
+               so Vcav[k] = Vbunch[k] + Vgen_bunch[k] as complex phasors.
+               From the record if bunch by bunch, else the scalar generator. */
+            double vgen_bunch[2*ring_harmn];
+            double complex gk = -vgen*sin(gen_phase) + _Complex_I*vgen*cos(gen_phase);
+            for(i=0;i<ring_harmn;i++){
+                if(bunch_by_bunch)
+                    gk = generator_phasor_record_real[i] + _Complex_I*generator_phasor_record_imag[i];
+                vgen_bunch[i] = cabs(gk);
+                vgen_bunch[i+ring_harmn] = carg(gk);
+            }
             write_buffer(vbeam_set, vbeam_buffer, 2, buffersize);
             write_buffer(vgen_arr, vgen_buffer, 3, buffersize);
             write_buffer(vbunch, vbunch_buffer, 2*ring_harmn, buffersize);
-        }   
+            write_buffer(vgen_bunch, vgen_bunch_buffer, 2*ring_harmn, buffersize);
+        }
 
 
         compute_set_params(vbeam_set, vgen_arr, vcav_set[1], vcav_meas);
@@ -451,6 +466,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         double *vgen_buffer;
         double *vbeam_buffer;
         double *vbunch_buffer;
+        double *vgen_bunch_buffer;
         double *z_cuts;
 
         double *vbunch;
@@ -504,6 +520,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         vgen_buffer=atGetDoubleArray(ElemData,"_vgen_buffer"); check_error();
         vbeam_buffer=atGetDoubleArray(ElemData,"_vbeam_buffer"); check_error();
         vbunch_buffer=atGetDoubleArray(ElemData,"_vbunch_buffer"); check_error();
+        vgen_bunch_buffer=atGetDoubleArray(ElemData,"_vgen_bunch_buffer"); check_error();
         
         phis=atGetDouble(ElemData,"_phis"); check_error();
         ts=atGetDouble(ElemData,"_ts"); check_error();
@@ -600,6 +617,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->vgen_buffer = vgen_buffer;
         Elem->vbeam_buffer = vbeam_buffer;
         Elem->vbunch_buffer = vbunch_buffer;
+        Elem->vgen_bunch_buffer = vgen_bunch_buffer;
 
         Elem->fbmode = fbmode;
         Elem->phis = phis;
@@ -692,6 +710,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       double *vgen_buffer;
       double *vbeam_buffer;
       double *vbunch_buffer;
+      double *vgen_bunch_buffer;
       double *I_record;
       double *FFconst;
       double *IIRcoef;
@@ -739,6 +758,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       vgen_buffer=atGetDoubleArray(ElemData,"_vgen_buffer"); check_error();
       vbeam_buffer=atGetDoubleArray(ElemData,"_vbeam_buffer"); check_error();
       vbunch_buffer=atGetDoubleArray(ElemData,"_vbunch_buffer"); check_error();
+      vgen_bunch_buffer=atGetDoubleArray(ElemData,"_vgen_bunch_buffer"); check_error();
       phis=atGetDouble(ElemData,"_phis"); check_error();
       ts=atGetDouble(ElemData,"_ts"); check_error();
       openloop=atGetLong(ElemData,"OpenLoop"); check_error();
@@ -830,6 +850,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       Elem->vgen_buffer = vgen_buffer;
       Elem->vbeam_buffer = vbeam_buffer;
       Elem->vbunch_buffer = vbunch_buffer;
+      Elem->vgen_bunch_buffer = vgen_bunch_buffer;
 
       Elem->phis = phis;
       Elem->ts = ts;
@@ -881,7 +902,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
   else if (nrhs == 0)
   {   /* return list of required fields */
 
-      plhs[0] = mxCreateCellMatrix(27,1);
+      plhs[0] = mxCreateCellMatrix(28,1);
       mxSetCell(plhs[0],0,mxCreateString("Length"));
       mxSetCell(plhs[0],1,mxCreateString("Energy"));
       mxSetCell(plhs[0],2,mxCreateString("Frequency"));
@@ -909,6 +930,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       mxSetCell(plhs[0],24,mxCreateString("_ts"));
       mxSetCell(plhs[0],25,mxCreateString("OpenLoop"));
       mxSetCell(plhs[0],26,mxCreateString("TunerGain"));
+      mxSetCell(plhs[0],27,mxCreateString("_vgen_bunch_buffer"));
                                 
       if(nlhs>1) /* optional fields */
       {
