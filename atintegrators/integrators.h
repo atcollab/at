@@ -23,18 +23,6 @@
 #define KICK kick
 #endif
 
-#if defined(INTEGRATOR_PREFIX) || defined(INTEGRATOR_SUFFIX)
-#define SLICE_HOOKS
-#endif
-
-#ifndef INTEGRATOR_PREFIX
-#define INTEGRATOR_PREFIX
-#endif
-
-#ifndef INTEGRATOR_SUFFIX
-#define INTEGRATOR_SUFFIX
-#endif
-
 #ifndef INTEGRATOR
 #define INTEGRATOR integrator
 #endif
@@ -165,16 +153,17 @@ static void slice_block(double *AT_RESTRICT rt, ptrdiff_t nb, const struct at_st
     drift_block(rt, nb, st->drift[KICKS_PER_STEP], irho);
 }
 
-#ifdef SLICE_HOOKS
+#ifdef QUANTUM
 
 #define integrator_particle(rt, nb, num_int_steps, st, irho, A, B, max_order, rad_const, diff_const, bdiff) \
     for (ptrdiff_t ib = 0; ib < nb; ib++) { \
         double r6[6]; \
         load_particle(r6, rt, ib); \
         for (int m = 0; m < num_int_steps; m++) { \
-            INTEGRATOR_PREFIX; \
+            double r_start[6]; \
+            memcpy(r_start, r6, sizeof r_start); \
             slice_particle(r6, st, A, B, max_order, irho, rad_const, diff_const, invbetagamma2, bdiff); \
-            INTEGRATOR_SUFFIX; \
+            photon_emission(r_start, r6, SL, irho, betagamma0, invbetagamma2, mass_ratio, charge2, rng); \
         } \
         store_particle(rt, ib, r6); \
     }
@@ -185,14 +174,11 @@ static void slice_block(double *AT_RESTRICT rt, ptrdiff_t nb, const struct at_st
         memcpy(r0, rt, sizeof r0); \
         slice_block(rt, nb, st, A, B, max_order, irho, rad_const, diff_const, invbetagamma2); \
         for (ptrdiff_t ib = 0; ib < nb; ib++) { \
-            double r6[6]; \
-            load_particle(r6, r0, ib); \
-            { \
-                INTEGRATOR_PREFIX; \
-                load_particle(r6, rt, ib); \
-                INTEGRATOR_SUFFIX; \
-                store_particle(rt, ib, r6); \
-            } \
+            double r_start[6], r6[6]; \
+            load_particle(r_start, r0, ib); \
+            load_particle(r6, rt, ib); \
+            photon_emission(r_start, r6, SL, irho, betagamma0, invbetagamma2, mass_ratio, charge2, rng); \
+            store_particle(rt, ib, r6); \
         } \
     }
 
@@ -218,7 +204,7 @@ static void integrate_particle(double *AT_RESTRICT rt, ptrdiff_t c, int num_int_
     for (int m = 0; m < num_int_steps; m++) \
         slice_block(rt, nb, st, A, B, max_order, irho, rad_const, diff_const, invbetagamma2);
 
-#endif /*SLICE_HOOKS*/
+#endif /*QUANTUM*/
 
 #define integrator(rt, nb, num_int_steps, slength, irho, A, B, max_order, rad_const, diff_const, bdiff) \
     { \

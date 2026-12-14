@@ -453,39 +453,41 @@ static double getEnergy(pcg32_random_t *rng, double ec)
     return re * ec;
 }
 
-#define INTEGRATOR_PREFIX \
-    double dp1 = 1.0 + r6[4]; \
-    double energy = sqrt(dp1 * dp1 + invbetagamma2); \
-    double gamma = betagamma0 * energy; \
-    double cstec = CST1 * mass_ratio * gamma * gamma * energy; \
-    double cstng = CST2 * charge2 * gamma * SQR(dp1 / energy); \
-    double p_norm = 1.0 / dp1; \
-    double xp0 = r6[1] * p_norm; \
-    double yp0 = r6[3] * p_norm; \
-    double s0 = r6[5];
+static void photon_emission(const double *r_start, double *r6, double SL, double irho, double betagamma0,
+    double invbetagamma2, double mass_ratio, double charge2, pcg32_random_t *rng)
+/* Photon emission over one slice, from the coordinates at the start and end of the slice */
+{
+    double dp1 = 1.0 + r_start[4];
+    double energy = sqrt(dp1 * dp1 + invbetagamma2);
+    double gamma = betagamma0 * energy;
+    double cstec = CST1 * mass_ratio * gamma * gamma * energy;
+    double cstng = CST2 * charge2 * gamma * SQR(dp1 / energy);
+    double p_norm = 1.0 / dp1;
+    double xp0 = r_start[1] * p_norm;
+    double yp0 = r_start[3] * p_norm;
+    double s0 = r_start[5];
 
+    double dxp = r6[1] * p_norm - xp0 - irho * SL;
+    double dyp = r6[3] * p_norm - yp0;
+    double ds = r6[5] - s0;
 #ifdef ABSOLUTE_PATH_LENGTH
-#define SLDS ds
+    double path_length = ds;
 #else
-#define SLDS (SL + ds)
+    double path_length = SL + ds;
 #endif
 
-#define INTEGRATOR_SUFFIX \
-    double dxp = r6[1] * p_norm - xp0 - irho * SL; \
-    double dyp = r6[3] * p_norm - yp0; \
-    double ds = r6[5] - s0; \
-    \
-    double rho = SLDS / sqrt(dxp * dxp + dyp * dyp); \
-    \
-    double ng = cstng / rho * SLDS; \
-    double ec = cstec / rho; \
-    \
-    int nph = atrandp_r(rng, ng); \
-    \
-    double dee = 0.0; \
-    for (int i = 0; i < nph; i++) { \
-        dee = dee + getEnergy(rng, ec); \
-    }; \
-    r6[4] = r6[4] - dee; \
-    r6[1] = r6[1] * p_norm * (1 + r6[4]); \
+    double rho = path_length / sqrt(dxp * dxp + dyp * dyp);
+
+    double ng = cstng / rho * path_length;
+    double ec = cstec / rho;
+
+    int nph = atrandp_r(rng, ng);
+
+    double dee = 0.0;
+    for (int i = 0; i < nph; i++) {
+        dee = dee + getEnergy(rng, ec);
+    };
+    r6[4] = r6[4] - dee;
+    r6[1] = r6[1] * p_norm * (1 + r6[4]);
     r6[3] = r6[3] * p_norm * (1 + r6[4]);
+}
