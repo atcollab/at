@@ -896,6 +896,42 @@ class BeamLoadingElement(RFCavity, Collective):
         return np.moveaxis(self._vgen_bunch_buffer, 0, -1)
 
     @property
+    def Pgen_bunch(self):
+        """Generator forward power driving each bucket in the last turn [W].
+
+        P_k = Rshunt_unloaded / (8 CavityBeta) * |ig_k|**2, which is the
+        steady-state generator power formula (Wilson, as used in
+        _compute_generator_parameters) applied bucket by bucket. ig_k is
+        the generator current driving bucket k, including the DFB current.
+        For PROP, OpenLoop, or before the PI loop is initialised, the
+        scalar generator voltage Vgen is used for all buckets.
+        Zero for passive cavities.
+        """
+        if self._cavitymode != 1:
+            return np.zeros(self.ring_harmonic_number)
+        fac = self.Rshunt_unloaded / (8 * self.CavityBeta)
+        if self._fbmode >= 2 and self._pil_init[0] and not self.OpenLoop:
+            ig = self._ig_phasor_record if self._fbmode == 3 else self._ig_phasor
+            return fac * np.sum(ig**2, axis=1)
+        rl = self.Rshunt_unloaded / (1 + self.CavityBeta)
+        igr = self.Vgen[0] / (rl * np.cos(self.Vgen[2]))
+        return np.full(self.ring_harmonic_number, fac * igr**2)
+
+    @property
+    def Pgen_mean(self):
+        """Generator forward power averaged over the last turn [W].
+
+        Mean of Pgen_bunch over all buckets (not the sum: the sum times
+        the bucket duration is the energy per turn).
+        """
+        return np.mean(self.Pgen_bunch)
+
+    @property
+    def Pgen_peak(self):
+        """Peak generator forward power over the last turn [W]."""
+        return np.max(self.Pgen_bunch)
+
+    @property
     def Nslice(self):
         """Number of slices per bunch."""
         return self._nslice
