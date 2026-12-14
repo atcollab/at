@@ -37,6 +37,20 @@
 #define AT_RESTRICT restrict
 #endif
 
+/* Alignment of particle blocks: 64 bytes = one AVX-512 register = one cache line */
+#define AT_BLOCK_ALIGN 64
+
+#if defined(_MSC_VER)
+#define AT_ALIGNED __declspec(align(AT_BLOCK_ALIGN))
+#define AT_ASSUME_ALIGNED(p) (p)
+#else
+#define AT_ALIGNED __attribute__((aligned(AT_BLOCK_ALIGN)))
+#define AT_ASSUME_ALIGNED(p) __builtin_assume_aligned((p), AT_BLOCK_ALIGN)
+#endif
+
+/* Declare a dummy array and check for required memory alignment at compile time */
+typedef char at_check_particle_block[((PARTICLE_BLOCK * sizeof(double)) % AT_BLOCK_ALIGN == 0) ? 1 : -1];
+
 #if defined(INTEGRATOR_4)
 #define KICKS_PER_STEP 3
 #elif defined(INTEGRATOR_6)
@@ -94,6 +108,7 @@ static ForceInline void slice_particle(double *r6, const struct at_steps *st, co
 
 static void drift_block(double *AT_RESTRICT rt, ptrdiff_t nb, double L, double irho)
 {
+    rt = AT_ASSUME_ALIGNED(rt);
     for (ptrdiff_t c = 0; c < nb; c++) {
         double r6[6];
         load_particle(r6, rt, c);
@@ -118,6 +133,7 @@ static void kick_block_dispatch(double *AT_RESTRICT rt, ptrdiff_t nb, const doub
     const double *AT_RESTRICT B, int max_order, double L, double irho, double rad_const, double diff_const,
     double invbetagamma2)
 {
+    rt = AT_ASSUME_ALIGNED(rt);
     switch (max_order) {
     case 0: kick_block(rt, nb, A, B, 0, L, irho, rad_const, diff_const, invbetagamma2); break;
     case 1: kick_block(rt, nb, A, B, 1, L, irho, rad_const, diff_const, invbetagamma2); break;

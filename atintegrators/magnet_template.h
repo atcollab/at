@@ -145,9 +145,9 @@ static void magnet(double *r, double le, double bending_angle,
     #endif
     for (int c0 = 0; c0 < num_particles; c0 += chunk) {
         int cend = (c0 + chunk < num_particles) ? c0 + chunk : num_particles;
-        int idx[PARTICLE_BLOCK];
-        double rt[6*PARTICLE_BLOCK];
-        int nb = 0;
+        int idx[PARTICLE_BLOCK];        /* Indices of the particles in the block */
+        AT_ALIGNED double rt[6*PARTICLE_BLOCK]; /* Transposed block of coordinates, aligned for AVX-512 */
+        int nb = 0;                     /* Number of particles in the block */
 
         for (int c = c0; c < cend; c++) { /* Loop over particles */
             if (!atIsNaN(r[6*c])) {
