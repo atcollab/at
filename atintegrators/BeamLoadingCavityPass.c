@@ -71,18 +71,14 @@ void write_buffer(double *data, double *buffer, int datasize, int buffersize){
     memcpy(buffer + datasize*(buffersize-1), data, datasize*sizeof(double));
 }
 
-#ifndef _MSC_VER   /* VLAs; the PI/DFB feedback is not compiled with MSVC */
-/* Generator kick bunch by bunch, as in mbtrack2: the bunch in bucket k sees
-   generator_phasor_record[k]. vgen_k and theta_g_k use the same transform as
-   Ig2Vg, so a uniform record gives exactly the scalar trackRFCavity kick.
-   Bunch ib is the ib-th filled bucket (as in compute_kicks_phasor).
-   Returns 0, without tracking, if the fill pattern does not match nbunch. */
+#ifndef _MSC_VER
 static int trackRFCavityBunches(double *r_in, double le, double norm, double freq,
                                 double h, double lag, double tot_lag_phase, int nturn,
                                 double T0, double invbetagamma2, int num_particles,
                                 int nbunch, double *fillpattern, int ring_harmn,
                                 double *gen_real, double *gen_imag)
 {
+    // Bunch by bunch kick from generator_phasor_record
     double turn_delay = -(h/freq-T0)*nturn;
     double betarel0 = 1.0/sqrt(1.0 + invbetagamma2);
     double nv[nbunch], philag[nbunch];
@@ -217,7 +213,6 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
     int dfb_open = Elem->dfb_openloop;
     long dfb_every = Elem->dfb_every;
     long dfb_samplenum = Elem->dfb_samplenum;
-    //long dfb_delay = Elem->dfb_delay;    
     long dfb_recordsize = Elem->dfb_recordsize;
     
     double *dfb_ig_phasor_real = Elem->dfb_ig_phasor;
@@ -366,7 +361,7 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                              I_record, FFconst, IIRcoef, IIRout, samplestart);
                     pil_init[0] = 1.0;
                     if(fbmode==3){
-                        // as mbtrack2: ig_phasor_record = ig_phasor after PI init,
+                        // ig_phasor_record = ig_phasor after PI init,
                         // and the DFB must be re-initialised on top of it
                         for(i=0;i<ring_harmn;i++){
                             ig_phasor_record_real[i] = ig_phasor_real[i];
@@ -391,11 +386,9 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                              dfb_vc_record_real, dfb_vc_record_imag,
                              dfb_vc_previous_real, dfb_vc_previous_imag,
                              dfb_samplestart, FF, dfb_samplenum,
-                             /* open DFB: nothing subtracted from ig, as PROP_INTEGRAL */
                              dfb_open ? 0.0 : dfb_gain, dfb_phase_shift_relative,
                              psi, rshunt, ring_harmn, dfb_recordsize,
                              vcav_set[0], vcav_set[1], FFconst);
-                    /* DFB low-pass filter, starting from the initial Vc */
                     init_IIR(dfb_cutoff, dfb_iircoef, dfb_iirout, T1, dfb_every, 0.0);
                     dfb_iirout[0] = dfb_vc_record_real[0];
                     dfb_iirout[1] = dfb_vc_record_imag[0];

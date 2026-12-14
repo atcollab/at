@@ -57,7 +57,7 @@ class FeedbackMode(IntEnum):
     RF Feedback (DFB) acting on the generator current [3, 4]. The PI loop
     is always active: to use the DFB alone, set Gain=[0, 0], so the PI part
     reduces to the feedforward constant.
-    As for PROP_INTEGRAL, the generator voltage is applied bunch by bunch.
+
 
     References:
         [1] A. Gamelin, W. Foosang, R. Nagaoka, "mbtrack2, a collective
@@ -843,9 +843,8 @@ class BeamLoadingElement(RFCavity, Collective):
     @property
     def DFB_Rs(self) -> float | None:
         """
-        Return the unloaded shunt impedance with the DFB in [ohm]
-        (same definition as mbtrack2). Diagnostic only, not used by the
-        feedback. Divide by (1 + CavityBeta) for the loaded value.
+        Return the unloaded shunt impedance with the DFB in [ohm].
+        Diagnostic only, not used by the feedback.
         None until the DFB is initialised by tracking.
 
         Eq. (15) of Akai, PRAB 25, 102002 (2022), see FeedbackMode [3].
@@ -949,13 +948,7 @@ class BeamLoadingElement(RFCavity, Collective):
 
     @property
     def Vgen_bunch_buffer(self):
-        """Stored generator voltage seen by each bucket (amplitude, phase).
-
-        Same layout, reference point (bucket centre shifted by ts) and phase
-        convention as Vbunch_buffer, so the cavity voltage of bucket k is the
-        complex sum of the two phasors. In PROP mode (or before the PI loop
-        is initialised) all buckets hold the scalar generator voltage.
-        """
+        """Stored generator voltage seen by each bucket (amplitude, phase)."""
         return np.moveaxis(self._vgen_bunch_buffer, 0, -1)
 
     @property
@@ -968,7 +961,6 @@ class BeamLoadingElement(RFCavity, Collective):
         the generator current driving bucket k, including the DFB current.
         For PROP, OpenLoop, or before the PI loop is initialised, the
         scalar generator voltage Vgen is used for all buckets.
-        Zero for passive cavities.
         """
         if self._cavitymode != 1:
             return np.zeros(self.ring_harmonic_number)
@@ -982,11 +974,7 @@ class BeamLoadingElement(RFCavity, Collective):
 
     @property
     def Pgen_mean(self):
-        """Generator forward power averaged over the last turn [W].
-
-        Mean of Pgen_bunch over all buckets (not the sum: the sum times
-        the bucket duration is the energy per turn).
-        """
+        """Generator forward power averaged over the last turn [W]. """
         return np.mean(self.Pgen_bunch)
 
     @property

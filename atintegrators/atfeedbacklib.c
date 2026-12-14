@@ -90,46 +90,7 @@ void init_DFB(double *vbunch,
               double dfb_gain, double dfb_phase_shift_relative,
               double psi, double rshunt, int ring_harmn, int dfb_recordsize,
               double vcav_amp, double phis, double *FFconst){
-    /*
-    def DFB_parameter_set(self, DFB_gain: float, DFB_phase_shift: float):
-    """
-    Set DFB gain and phase shift parameters.
 
-    Parameters
-    ----------
-    DFB_gain : float
-        Gain of the DFB.
-    DFB_phase_shift : float
-        Phase shift of the DFB.
-
-    """
-    self.DFB_gain = DFB_gain
-    self.DFB_phase_shift = DFB_phase_shift
-
-    if np.sum(np.abs(self.cav_res.beam_phasor)) == 0:
-        vc = np.ones(self.ring.h) * self.cav_res.Vc * np.exp(
-            1j * self.cav_res.theta)
-    else:
-        vc = self.cav_res.cavity_phasor_record
-    vg_drf = self.DFB_gain * vc * np.exp(1j * self.phase_shift)
-    self.DFB_ig_phasor = self.Vg2Ig(vg_drf)
-
-    self.ig_phasor = self.ig_phasor_record - self.DFB_ig_phasor
-    self.init_FFconst()
-    
-   then 
-
-        if np.sum(np.abs(self.cav_res.beam_phasor)) == 0:
-            cavity_phasor = self.cav_res.Vc * np.exp(1j * self.cav_res.theta)
-        else:
-            cavity_phasor = np.mean(self.cav_res.cavity_phasor_record)
-        self.DFB_VcRecord = np.ones(record_size, dtype=complex) * cavity_phasor
-        self.DFB_vc_previous = np.ones(self.DFB_sample_num,
-                                       dtype=complex) * cavity_phasor
-
-        self.DFB_sample_list = range(0, self.ring.h, self.DFB_every)
-           
-    */
     int idx;
     double tmp = 0.0;
 
@@ -500,31 +461,7 @@ void track_DFB(double *dfb_vc_record_real, double *dfb_vc_record_imag,
                double dfb_phase_shift_relative,
                double *dfb_iircoef, double *dfb_iirout,
                int ring_harmn){
-    /*
-    vc_list = np.concatenate(
-        [self.DFB_vc_previous, self.cav_res.cavity_phasor_record])
-    self.DFB_ig_phasor = np.roll(self.DFB_ig_phasor, 1)
-    for index in self.DFB_sample_list:
-        # 2) updating Ig using last item of the list
-        vg_drf = self.DFB_gain * self.DFB_VcRecord[-1] * np.exp(
-            1j * self.phase_shift)
-        self.DFB_ig_phasor[index:] = self.Vg2Ig(vg_drf)
-        # Shift the record
-        self.DFB_VcRecord = np.roll(self.DFB_VcRecord, 1)
-        # 1) recording Vc
-        mean_vc = np.mean(vc_list[index:self.DFB_sample_num + index])
-        self.DFB_VcRecord[0] = mean_vc
-    # update sample_list for next turn
-    self.DFB_sample_list = range(index + self.DFB_every - self.ring.h,
-                                 self.ring.h, self.DFB_every)
-    # update vc_previous for next turn
-    self.DFB_vc_previous = self.cav_res.cavity_phasor_record[
-        -self.DFB_sample_num:]
 
-    self.ig_phasor_record = self.ig_phasor + self.DFB_ig_phasor
-
-    self.Ig2Vg()
-    */
     int index=0;
     int index2=0;
     int idx=0;
@@ -545,7 +482,7 @@ void track_DFB(double *dfb_vc_record_real, double *dfb_vc_record_imag,
                             dfb_samplenum, ibucket);
     }
     
-    /* as np.roll in mbtrack2: the last bucket wraps around to bucket 0 */
+    /* does the same as np.roll, the last bucket wraps around to bucket 0 */
     double last_real = dfb_ig_phasor_real[ring_harmn-1];
     double last_imag = dfb_ig_phasor_imag[ring_harmn-1];
     roll_array(dfb_ig_phasor_real, ring_harmn, 1);
@@ -589,6 +526,7 @@ void track_DFB(double *dfb_vc_record_real, double *dfb_vc_record_imag,
     update_vc_previous(dfb_vc_previous_real, dfb_vc_previous_imag,
                        dfb_samplenum, ring_harmn,
                        cavity_phasor_record_real, cavity_phasor_record_imag);
+                       
     for(idx=0;idx<ring_harmn;idx++){
         ig_phasor_record_real[idx] = ig_phasor_real[idx];
         ig_phasor_record_imag[idx] = ig_phasor_imag[idx];
