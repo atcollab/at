@@ -37,7 +37,7 @@ double complex Vg2Ig(double complex vgen_phasor, double psi, double RL){
     /*
     Return Ig from Vg (assuming constant Vg).
 
-    Eq.25 of ref [2] assuming the dVg/dt = 0.
+    Eq. 25 of Yamamoto et al., PRAB 21, 012001 (2018), assuming dVg/dt = 0.
     */
     return (vgen_phasor / RL) * (1 - _Complex_I * tan(psi));
 }

@@ -41,7 +41,7 @@ class FeedbackMode(IntEnum):
     applied to all bunches.
 
     FeedbackMode.PROP_INTEGRAL is a proportional-integral loop acting on
-    the generator current. The cavity voltage averaged over SampleNum
+    the generator current [1, 2]. The cavity voltage averaged over SampleNum
     buckets is sampled every Every buckets, filtered with IIRCutoff and
     the error is corrected with Gain[0] (proportional) and Gain[1]
     (integral) after Delay buckets.
@@ -51,10 +51,26 @@ class FeedbackMode(IntEnum):
     is seen by the beam. Vgen is the turn average, for information.
 
     FeedbackMode.PI_DFB is the PROP_INTEGRAL loop combined with a Direct
-    RF Feedback (DFB) acting on the generator current, as in mbtrack2's
-    DirectFeedback. The PI loop is always active: to use the DFB alone,
+    RF Feedback (DFB) acting on the generator current [3, 4], as in
+    mbtrack2's DirectFeedback [1]. The PI loop is always active: to use the DFB alone,
     set Gain=[0, 0], so the PI part reduces to the feedforward constant.
     As for PROP_INTEGRAL, the generator voltage is applied bunch by bunch.
+
+    References:
+        [1] A. Gamelin, W. Foosang, R. Nagaoka, "mbtrack2, a collective
+            effect library in Python", IPAC'21, MOPAB070 (2021).
+            doi:10.18429/JACoW-IPAC2021-MOPAB070
+        [2] N. Yamamoto, T. Takahashi, S. Sakanaka, "Reduction and
+            compensation of the transient beam loading effect in a double
+            rf system of synchrotron light sources", PRAB 21, 012001 (2018).
+            doi:10.1103/PhysRevAccelBeams.21.012001
+        [3] K. Akai, "Stability analysis of rf accelerating mode with
+            feedback loops under heavy beam loading in SuperKEKB",
+            PRAB 25, 102002 (2022). doi:10.1103/PhysRevAccelBeams.25.102002
+        [4] N. Yamamoto et al., "Stability survey of a double RF system with
+            RF feedback loops for bunch lengthening in a low-emittance
+            synchrotron ring", IPAC'23, WEPL161 (2023).
+            doi:10.18429/JACoW-IPAC2023-WEPL161
     """
 
     PROP = 1
@@ -708,7 +724,7 @@ class BeamLoadingElement(RFCavity, Collective):
         """
         Return detuning angle value with Direct RF feedback in [rad].
 
-        Fig.4 of ref [1].
+        Fig. 4 of Akai, PRAB 25, 102002 (2022), see FeedbackMode [3].
         """
         value = None
         if self._DFB_init:
@@ -726,7 +742,7 @@ class BeamLoadingElement(RFCavity, Collective):
         """
         Return the amplitude ratio alpha of the DFB.
 
-        Near Eq. (13) of [1].
+        Near Eq. (13) of Akai, PRAB 25, 102002 (2022), see FeedbackMode [3].
         """
         value = None
         if self._DFB_init:
@@ -745,7 +761,7 @@ class BeamLoadingElement(RFCavity, Collective):
         """
         Return the gain gamma of the DFB.
 
-        Near Eq. (13) of [1].
+        Near Eq. (13) of Akai, PRAB 25, 102002 (2022), see FeedbackMode [3].
         """
         value = None
         if self._DFB_init:
@@ -766,7 +782,7 @@ class BeamLoadingElement(RFCavity, Collective):
         (same definition as mbtrack2). Diagnostic only, not used by the
         feedback. Divide by (1 + CavityBeta) for the loaded value.
 
-        Eq. (15) of [1].
+        Eq. (15) of Akai, PRAB 25, 102002 (2022), see FeedbackMode [3].
         """
         value = None
         if self._DFB_init:
