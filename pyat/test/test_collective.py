@@ -9,6 +9,7 @@ from at.collective import add_beamloading, remove_beamloading
 from at import lattice_track
 from at import lattice_pass
 from sys import platform
+from at.collective import FeedbackMode, CavityMode
 
 
 def _issorted(a):
@@ -238,3 +239,91 @@ def test_ibs_element(ibs_ring):
     ring.insert(0, ibs)
     ring.track(rin, nturns=1, in_place=True)
     assert_close(ibs.rates[0], expected, rtol=1.0e-6)
+
+
+def _bl_ring(hmba_lattice, fbmode, buffersize=0, **kwargs):
+    """hmba with 32 buckets, 3/4 filled (gap), one beam loaded cavity."""
+    ring = hmba_lattice.enable_6d(copy=True)
+    ring.periodicity = 1
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ring.harmonic_number = 32
+    fill = numpy.zeros(32)
+    fill[:24] = 1.0
+    ring.set_fillpattern(fill)
+    ring.beam_current = 0.2
+    add_beamloading(ring, 2 * 44e3, 2 * 400, 1, cavitymode=CavityMode.ACTIVE,
+                    fbmode=fbmode, buffersize=buffersize, TunerGain=0.0,
+                    Gain=[0.5, 1e3], Delay=2, Every=3, SampleNum=4, **kwargs)
+    rin = numpy.zeros((6, 24)) + 1.0e-6
+    return ring, rin
+
+
+@pytest.mark.skipif("win" in platform, reason="beam loading not on Windows")
+def test_pi_dfb_zero_gain(hmba_lattice):
+    """PI_DFB with DFB_Gain=0 reduces to PROP_INTEGRAL."""
+    ring_pi, rin_pi = _bl_ring(hmba_lattice, FeedbackMode.PROP_INTEGRAL)
+    ring_dfb, rin_dfb = _bl_ring(hmba_lattice, FeedbackMode.PI_DFB, DFB_Gain=0.0)
+    ring_pi.track(rin_pi, nturns=50, refpts=None, in_place=True)
+    ring_dfb.track(rin_dfb, nturns=50, refpts=None, in_place=True)
+    cav_pi = ring_pi.get_elements("*_BL")[0]
+    cav_dfb = ring_dfb.get_elements("*_BL")[0]
+    assert_close(rin_dfb, rin_pi, rtol=1e-9, atol=1e-15)
+    assert_close(cav_dfb._generator_phasor_record, cav_pi._generator_phasor_record,
+                 rtol=1e-9)
+    assert_close(cav_dfb.Vgen, cav_pi.Vgen, rtol=1e-9)
+
+
+@pytest.mark.skipif("win" in platform, reason="beam loading not on Windows")
+def test_pi_dfb(hmba_lattice):
+    """DFB active: stable tracking, it changes the generator, diagnostics defined."""
+    ring_pi, rin_pi = _bl_ring(hmba_lattice, FeedbackMode.PROP_INTEGRAL)
+    ring, rin = _bl_ring(hmba_lattice, FeedbackMode.PI_DFB, DFB_Gain=0.5,
+                         DFB_PhaseShift=1.0)
+    ring_pi.track(rin_pi, nturns=50, refpts=None, in_place=True)
+    ring.track(rin, nturns=50, refpts=None, in_place=True)
+    cav = ring.get_elements("*_BL")[0]
+    cav_pi = ring_pi.get_elements("*_BL")[0]
+    assert numpy.all(numpy.isfinite(rin))
+    assert not numpy.allclose(cav._generator_phasor_record,
+                              cav_pi._generator_phasor_record, rtol=1e-6)
+    # DFB current is non zero and the recorded current includes it
+    assert numpy.abs(cav._DFB_ig_phasor).max() > 0
+    assert_close(cav._ig_phasor_record, cav._ig_phasor + cav._DFB_ig_phasor,
+                 rtol=1e-12, atol=1e-12)
+    for v in (cav.DFB_psi, cav.DFB_alpha, cav.DFB_gamma, cav.DFB_Rs):
+        assert v is not None and numpy.isfinite(v)
+    # DFB open loop: generator identical to PROP_INTEGRAL
+    ring_o, rin_o = _bl_ring(hmba_lattice, FeedbackMode.PI_DFB, DFB_Gain=0.5,
+                             DFB_PhaseShift=1.0, DFB_OpenLoop=1)
+    ring_o.track(rin_o, nturns=50, refpts=None, in_place=True)
+    cav_o = ring_o.get_elements("*_BL")[0]
+    assert_close(cav_o._generator_phasor_record, cav_pi._generator_phasor_record,
+                 rtol=1e-9)
+
+
+@pytest.mark.skipif("win" in platform, reason="beam loading not on Windows")
+@pytest.mark.parametrize("fbmode", (FeedbackMode.PROP, FeedbackMode.PROP_INTEGRAL,
+                                    FeedbackMode.PI_DFB))
+def test_vgen_bunch_buffer(hmba_lattice, fbmode):
+    """Vgen_bunch_buffer: same layout as Vbunch_buffer, Vcav = Vbunch + Vgen."""
+    nturns = 5
+    kw = dict(DFB_Gain=0.5, DFB_PhaseShift=1.0) if fbmode == FeedbackMode.PI_DFB else {}
+    ring, rin = _bl_ring(hmba_lattice, fbmode, buffersize=nturns, **kw)
+    ring.track(rin, nturns=20, refpts=None, in_place=True)
+    cav = ring.get_elements("*_BL")[0]
+    vb, vg = cav.Vbunch_buffer, cav.Vgen_bunch_buffer
+    assert vg.shape == vb.shape == (2, nturns, 32)
+    if fbmode == FeedbackMode.PROP:
+        # scalar generator in every bucket, phase carg = theta_g + pi/2
+        vgen = cav.Vgen_buffer
+        assert_close(vg[0], numpy.broadcast_to(vgen[0][:, None], vg[0].shape), rtol=1e-12)
+        dphi = numpy.angle(numpy.exp(1j * (vg[1] - vgen[1][:, None] - numpy.pi / 2)))
+        assert_close(dphi, 0.0, atol=1e-9)
+    else:
+        rec = cav._cavity_phasor_record
+        vcav = vb[0, -1] * numpy.exp(1j * vb[1, -1]) + vg[0, -1] * numpy.exp(1j * vg[1, -1])
+        assert_close(vcav, rec[:, 0] + 1j * rec[:, 1], rtol=0, atol=1e-9 * cav.Voltage)
+        # the complex mean over buckets is the scalar Vgen of that turn
+        g = vg[0, -1] * numpy.exp(1j * vg[1, -1])
+        assert_close(numpy.abs(g.mean()), cav.Vgen_buffer[0][-1], rtol=1e-12)
