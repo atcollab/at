@@ -404,9 +404,6 @@ static double bs_invfunc(double y, double lo, double hi, double delta)
 }
 
 static int bs_table(double y)
-/* Index of the first table entry with t[ip][1] >= y (lower bound).
-   Branchless binary search: the comparison is compiled into a conditional
-   move, avoiding the branch mispredictions of a classical bisection */
 {
     const double (*base)[2] = t;
     int n = nt;
@@ -455,7 +452,6 @@ static double getEnergy(pcg32_random_t *rng, double ec)
 
 static void photon_emission(const double *r_start, double *r6, double SL, double irho, double betagamma0,
     double invbetagamma2, double mass_ratio, double charge2, pcg32_random_t *rng)
-/* Photon emission over one slice, from the coordinates at the start and end of the slice */
 {
     double dp1 = 1.0 + r_start[4];
     double energy = sqrt(dp1 * dp1 + invbetagamma2);

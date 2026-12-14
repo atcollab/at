@@ -91,6 +91,30 @@ Parallel computation
 ~~~~~~~~~~~~~~~~~~~~~
 PyAT can be compiled for parallel processing. See :ref:`parallel`
 
+Optimised build for the local processor
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+The magnet integrators process particles in blocks, using the vector (SIMD)
+instructions of the processor. The binary distribution only uses the
+instructions available on all processors of its architecture. Building for the
+processor of the machine, or for a given instruction set, enables wider vector
+instructions (for instance AVX2 or AVX-512 on x86-64). With AVX2, tracking many
+particles is typically 1.5 to 2 times faster than with the binary distribution.
+Results are identical: fused multiply-add contraction is disabled.
+
+The target architecture is given either by setting a ``MARCH`` environment
+variable or by specifying the ``march`` configuration option. From the PyPI
+repository::
+
+    pip install --no-binary accelerator-toolbox --config-settings march=native accelerator-toolbox
+
+From a local clone::
+
+    pip install --config-settings march=x86-64-v3 .   # AVX2, or
+    MARCH=native pip install .
+
+The resulting binaries do not run on processors lacking these instructions:
+do not use this option for building distributions.
+
 Usage
 -----
 

@@ -136,7 +136,6 @@ static void magnet(double *r, double le, double bending_angle,
     int chunk = num_particles;
 
     #if defined(_OPENMP) && !defined(NO_OMP)
-    /* One chunk of particles per thread */
     if (num_particles > OMP_PARTICLE_THRESHOLD)
         chunk = (num_particles - 1) / omp_get_max_threads() + 1;
     #endif
@@ -144,14 +143,13 @@ static void magnet(double *r, double le, double bending_angle,
     #ifndef NO_OMP
     #pragma omp parallel for if (num_particles > OMP_PARTICLE_THRESHOLD) default(shared)
     #endif
-    for (int c0 = 0; c0 < num_particles; c0 += chunk) { /* Loop over chunks of particles */
+    for (int c0 = 0; c0 < num_particles; c0 += chunk) {
         int cend = (c0 + chunk < num_particles) ? c0 + chunk : num_particles;
-        int idx[PARTICLE_BLOCK];        /* Indices of the particles in the block */
-        double rt[6*PARTICLE_BLOCK];    /* Transposed block of coordinates */
-        int nb = 0;                     /* Number of particles in the block */
+        int idx[PARTICLE_BLOCK];
+        double rt[6*PARTICLE_BLOCK];
+        int nb = 0;
 
         for (int c = c0; c < cend; c++) { /* Loop over particles */
-            /* Particles lost before the element are skipped */
             if (!atIsNaN(r[6*c])) {
                 double *r6 = r + 6*c;
                 /* Check for change of reference momentum */
@@ -172,13 +170,12 @@ static void magnet(double *r, double le, double bending_angle,
                 idx[nb++] = c;
             }
 
-            /* Process the block when full, or at the end of the chunk */
             if ((nb == PARTICLE_BLOCK) || ((c == cend-1) && (nb > 0))) {
 
                 /* Integrator */
                 INTEGRATOR(rt, nb, num_int_steps, SL, irho, A, B, max_order, rad_const, diff_const, bdiff);
 
-                for (int ib = 0; ib < nb; ib++) { /* Loop over particles in the block */
+                for (int ib = 0; ib < nb; ib++) {
                     double *r6 = r + 6*idx[ib];
                     load_particle(r6, rt, ib);
 

@@ -49,7 +49,6 @@ struct at_steps {
 };
 
 static struct at_steps integrator_steps(double sl)
-/* Drift and kick lengths of one slice */
 {
 #if defined(INTEGRATOR_4)
     struct at_steps st = {{DRIFT1*sl, DRIFT2*sl, DRIFT2*sl, DRIFT1*sl},
@@ -62,20 +61,17 @@ static struct at_steps integrator_steps(double sl)
 }
 
 static ForceInline void load_particle(double *r6, const double *AT_RESTRICT rt, ptrdiff_t c)
-/* Copy particle c of a transposed block into r6 */
 {
     for (ptrdiff_t k = 0; k < 6; k++) r6[k] = rt[k*PARTICLE_BLOCK + c];
 }
 
 static ForceInline void store_particle(double *AT_RESTRICT rt, ptrdiff_t c, const double *r6)
-/* Copy r6 into particle c of a transposed block */
 {
     for (ptrdiff_t k = 0; k < 6; k++) rt[k*PARTICLE_BLOCK + c] = r6[k];
 }
 
 static ForceInline void slice_particle(double *r6, const struct at_steps *st, const double *A, const double *B,
     int max_order, double irho, double rad_const, double diff_const, double invbetagamma2, double *bdiff)
-/* One integration slice of a single particle */
 {
     DRIFT(r6, st->drift[0], irho, bdiff);
     KICK(r6, A, B, max_order, st->kick[0], irho, rad_const, diff_const, bdiff);
@@ -97,7 +93,6 @@ static ForceInline void slice_particle(double *r6, const struct at_steps *st, co
 }
 
 static void drift_block(double *AT_RESTRICT rt, ptrdiff_t nb, double L, double irho)
-/* Drift of a block of particles */
 {
     for (ptrdiff_t c = 0; c < nb; c++) {
         double r6[6];
@@ -110,7 +105,6 @@ static void drift_block(double *AT_RESTRICT rt, ptrdiff_t nb, double L, double i
 static ForceInline void kick_block(double *AT_RESTRICT rt, ptrdiff_t nb, const double *AT_RESTRICT A,
     const double *AT_RESTRICT B, int max_order, double L, double irho, double rad_const, double diff_const,
     double invbetagamma2)
-/* Kick of a block of particles */
 {
     for (ptrdiff_t c = 0; c < nb; c++) {
         double r6[6];
@@ -123,7 +117,6 @@ static ForceInline void kick_block(double *AT_RESTRICT rt, ptrdiff_t nb, const d
 static void kick_block_dispatch(double *AT_RESTRICT rt, ptrdiff_t nb, const double *AT_RESTRICT A,
     const double *AT_RESTRICT B, int max_order, double L, double irho, double rad_const, double diff_const,
     double invbetagamma2)
-/* Kick of a block with a constant max_order up to 11, so that the multipole loop is unrolled */
 {
     switch (max_order) {
     case 0: kick_block(rt, nb, A, B, 0, L, irho, rad_const, diff_const, invbetagamma2); break;
@@ -144,7 +137,6 @@ static void kick_block_dispatch(double *AT_RESTRICT rt, ptrdiff_t nb, const doub
 
 static void slice_block(double *AT_RESTRICT rt, ptrdiff_t nb, const struct at_steps *st, const double *A,
     const double *B, int max_order, double irho, double rad_const, double diff_const, double invbetagamma2)
-/* One integration slice of a block of particles, step by step */
 {
     for (int i = 0; i < KICKS_PER_STEP; i++) {
         drift_block(rt, nb, st->drift[i], irho);
@@ -187,7 +179,6 @@ static void slice_block(double *AT_RESTRICT rt, ptrdiff_t nb, const struct at_st
 static void integrate_particle(double *AT_RESTRICT rt, ptrdiff_t c, int num_int_steps, const struct at_steps *st,
     const double *A, const double *B, int max_order, double irho, double rad_const, double diff_const,
     double invbetagamma2, double *bdiff)
-/* All slices of a single particle */
 {
     double r6[6];
     load_particle(r6, rt, c);

@@ -48,16 +48,9 @@ cppflags = []
 if not platform.startswith("win32"):
     cflags += ["-std=c99", "-Wno-unused-function", "-Wno-unknown-pragmas"]
     cppflags += ["-Wno-unused-function", "-Wno-unknown-pragmas"]
-    # -O3 enables the vectorisation of the integrator loops. -fno-math-errno
-    # allows the vectorisation of sqrt and other math functions (errno is
-    # never checked in AT). -ffp-contract=off disables FMA contraction, so
-    # that results do not depend on the compiler, platform or MARCH.
     optflags = ["-O3", "-fno-math-errno", "-ffp-contract=off"]
     cflags += optflags
     cppflags += optflags
-    # Optional target architecture, for instance MARCH=native or
-    # MARCH=x86-64-v3 (AVX2). The resulting binaries are not portable to
-    # processors lacking these instructions: do not use it for distribution.
     march = os.environ.get("MARCH", None)
     if march:
         cflags += [f"-march={march}"]
