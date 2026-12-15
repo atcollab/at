@@ -16,6 +16,7 @@ struct parameters
   double s_coord;
   double energy;
   double rest_energy;
+  double mass_ratio;
   double charge;
   double invbetagamma2;
   double beam_current;

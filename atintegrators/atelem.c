@@ -305,7 +305,7 @@ static void atCheckArrayDims(const PyObject *element, char *name, int ndim, int 
     }
     for (int i=0; i<ndim; i++) {
         if (dims[i] != dimsa[i]) {
-            snprintf(errmessage, 120, "The attribute %s dimension %d has the wrong size: %d/%d.", name, i, dimsa[i], dims[i]);
+            snprintf(errmessage, 120, "The attribute %s dimension %d has the wrong size: %zd/%d.", name, i, dimsa[i], dims[i]);
             PyErr_SetString(PyExc_RuntimeError, errmessage);
         }
     }
