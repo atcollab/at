@@ -172,7 +172,7 @@ static void magnet(double *r, double le, double bending_angle,
             if ((nb == PARTICLE_BLOCK) || ((c == cend-1) && (nb > 0))) {
 
                 /* Integrator */
-                INTEGRATOR(rt, nb, num_int_steps, SL, irho, A, B, max_order, rad_const, diff_const, bdiff);
+                INTEGRATOR(rt, nb, num_int_steps, SL, irho, A, B, max_order, rad_const, diff_const, invbetagamma2, bdiff);
 
                 for (int ib = 0; ib < nb; ib++) {
                     double *r6 = r + 6*idx[ib];

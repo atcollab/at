@@ -32,7 +32,7 @@ static double B2perp(double bx, double by, double x, double xpr, double y, doubl
   	return SQR(bx) + SQR(by) - SQR(bx*xpr + by*ypr);
 }
 
-#define KICK(r6, A, B, max_order, length, irho, rad_const, diff_const, bdiff) \
+#define KICK(r6, A, B, max_order, length, irho, rad_const, diff_const, invbetagamma2, bdiff) \
     kick(r6, A, B, max_order, length, irho, rad_const, diff_const, invbetagamma2, bdiff)
 
 static ForceInline void kick(double *r6, const double *A, const double *B, int max_order,
@@ -41,14 +41,14 @@ static ForceInline void kick(double *r6, const double *A, const double *B, int m
 
 #elif defined CURVATURE_IN_B0
 
-#define KICK(r6, A, B, max_order, length, irho, rad_const, diff_const, bdiff) \
+#define KICK(r6, A, B, max_order, length, irho, rad_const, diff_const, invbetagamma2, bdiff) \
     kick(r6, A, B, max_order, length, irho)
 
 static ForceInline void kick(double *r6, const double *A, const double *B, int max_order,
                  double L, double irho)
 #else
 
-#define KICK(r6, A, B, max_order, length, irho, rad_const, diff_const, bdiff) \
+#define KICK(r6, A, B, max_order, length, irho, rad_const, diff_const, invbetagamma2, bdiff) \
     kick(r6, A, B, max_order, length)
 
 static ForceInline void kick(double *r6, const double *A, const double *B, int max_order,
