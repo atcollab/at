@@ -1,6 +1,8 @@
 #ifndef ATTYPES_H
 #define ATTYPES_H
 
+#include "atrandom.h"
+
 #ifndef OMP_PARTICLE_THRESHOLD
 #define OMP_PARTICLE_THRESHOLD (10)
 #endif
@@ -23,8 +25,8 @@ struct parameters
   int nbunch;
   double *bunch_spos;
   double *bunch_currents;
-  struct pcg_state_setseq_64 *common_rng;
-  struct pcg_state_setseq_64 *thread_rng;
+  pcg32_random_t *common_rng;
+  pcg32_random_t *thread_rng;
   double *bdiff;
   double *fillpattern;
   int harmonic_number;

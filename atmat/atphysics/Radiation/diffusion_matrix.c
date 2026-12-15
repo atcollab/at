@@ -8,6 +8,7 @@
 #include "attypes.h"
 #include "atrandom.c"
 #include "atconstants.h"
+#include "default_parameters.h"
 #include "atvelocity.h"
 
 /* Get ready for R2018a C matrix API */
@@ -169,17 +170,12 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     plhs[0] = mxCreateDoubleMatrix(6, 6, mxREAL);
     double *bdiff = mxGetDoubles(plhs[0]);
 
-    param.common_rng = &common_state;
-    param.thread_rng = &thread_state;
-    param.energy = getdouble(prhs[ENERGY], ENERGY);
-    param.rest_energy = 0.0;
-    param.charge = -1.0;
-    param.nbunch = 3;
-    param.num_turns = 0;
+    default_parameters(&param, 0.0, &common_state, &thread_state);
     param.bdiff = bdiff;
-    param.nturn = 0;
+    param.energy = getdouble(prhs[ENERGY], ENERGY);
     getparticle(prhs[PARTICLE], &param.rest_energy, &param.charge, PARTICLE);
     param.invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
+    param.mass_ratio = atMassRatio(param.rest_energy);
     param.RingLength = getdouble(prhs[CELL_LENGTH], CELL_LENGTH);
     param.T0 = param.RingLength * sqrt(1.0 + param.invbetagamma2) / C0;
     param.s_coord = getdouble(prhs[S_POS], S_POS);

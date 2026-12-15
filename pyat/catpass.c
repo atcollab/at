@@ -12,6 +12,7 @@
 #include <float.h>
 #include "atelem.c"
 #include "atconstants.h"
+#include "default_parameters.h"
 
 #define ATPY_PASS "trackFunction"
 
@@ -192,30 +193,20 @@ static struct LibraryListElement* get_track_function(at_state *module_data, PyOb
     return LibraryListPtr;
 }
 
-/* Fill the param structure with default values */
-static void default_parameters(struct parameters *param, at_state *module_data)
+void print_parameters(struct parameters *param)
 {
-    static double zeros[1] = {0.0};
-
-    param->nturn = 0;
-    param->num_turns = 0;
-    param->RingLength = 0.0;
-    param->T0 = 0.0;
-    param->s_coord = 0.0;
-    param->energy = 1.0e9;
-    param->rest_energy = 0.0;
-    param->mass_ratio = 1.0;
-    param->charge = -1.0;
-    param->invbetagamma2 = 0.0;
-    param->beam_current = 0.0;
-    param->nbunch = 1;
-    param->bunch_spos = zeros;
-    param->bunch_currents = zeros;
-    param->common_rng=&(module_data->common_rng);
-    param->thread_rng=&(module_data->thread_rng);
-    param->bdiff = NULL;
-    param->fillpattern = zeros;
-    param->harmonic_number = 1;
+    atPrintf("nturn: %llu\n", param->nturn);
+    atPrintf("num_turns: %llu\n", param->num_turns);
+    atPrintf("RingLength: %g\n", param->RingLength);
+    atPrintf("T0: %g\n", param->T0);
+    atPrintf("s_coord: %g\n", param->s_coord);
+    atPrintf("energy: %g\n", param->energy);
+    atPrintf("rest_energy: %g\n", param->rest_energy);
+    atPrintf("mass_ratio: %g\n", param->mass_ratio);
+    atPrintf("charge: %g\n", param->charge);
+    atPrintf("invbetagamma2: %g\n", param->invbetagamma2);
+    atPrintf("beam_current: %g\n", param->beam_current);
+    atPrintf("nbunch: %d\n", param->nbunch);
 }
 
 void run_parameters(
@@ -238,6 +229,8 @@ void run_parameters(
 
     if (pyBunchSpos != NULL)
         param->bunch_spos = PyArray_DATA(pyBunchSpos);
+
+    energy_parameters(param, param->energy);
 }
 
 /* Fill the param structure with data form the Lattice object */
@@ -327,7 +320,7 @@ static void *allocate_lattice(
 
     lat_state *lattice_data = (lat_state *)calloc(1, sizeof(lat_state));
     struct parameters *param = &(lattice_data->params);
-    default_parameters(param, module_data);
+    default_parameters(param, 1.0e9, &module_data->common_rng, &module_data->thread_rng);
     lattice_parameters(module_data, lattice_data, lattice);
 
     lattice_data->num_elements = num_elements;
@@ -381,7 +374,6 @@ static void *allocate_lattice(
     }
 
     param->RingLength = length;
-    param->nturn = 0;
 
     return lattice_data;
 }
@@ -446,7 +438,7 @@ static PyObject *elem_pass(PyObject *self, PyObject *args, PyObject *kwargs)
     at_state *module_data = (at_state*)PyModule_GetState(self);
     if (module_data == NULL) return NULL;
 
-    default_parameters(&param, module_data);
+    default_parameters(&param, 1.0e9, &module_data->common_rng, &module_data->thread_rng);
     if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O!O!|$O!O!", kwlist,
         module_data->element_type, &element,  &PyArray_Type, &rin,
         &PyFloat_Type, &pyEnergy, module_data->particle_type, &pyParticle)) {
@@ -506,7 +498,7 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
     at_state *module_data = (at_state*)PyModule_GetState(self);
     if (module_data == NULL) return NULL;
 
-    default_parameters(&param, module_data);
+    default_parameters(&param, 1.0e9, &module_data->common_rng, &module_data->thread_rng);
     if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O!O!|$O!O!", kwlist,
         module_data->element_type, &element,  &PyArray_Type, &rin,
         &PyFloat_Type, &pyEnergy, module_data->particle_type, &pyParticle)) {

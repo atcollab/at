@@ -1,7 +1,6 @@
 #include "atconstants.h"
 #include "atelem.c"
 #include "atlalib.c"
-#include "atvelocity.h"
 #include "integrators.h"
 #ifdef _OPENMP
 #include <omp.h>
@@ -294,7 +293,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     if ((num_particles > 0) && (r_in) && (Elem->Length != 0.0)) {
         #if defined(RADIATION) || defined(QUANTUM)
         double gamma0 = atGamma(Param->energy, Elem->Energy, Param->rest_energy); check_error();
-        double invbetagamma2 = atInvBetaGamma2(atEnergy(Param->energy, Elem->Energy), Param->rest_energy);
         double charge2 = Param->charge*Param->charge;
         #ifdef DIFFUSION
         double *bdiff = Param->bdiff;
@@ -322,14 +320,14 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
 #endif /* E2_DIPOLE */
 #if defined(RADIATION)
                 gamma0,
-                invbetagamma2,
+                Param->invbetagamma2,
                 Param->mass_ratio,
                 charge2,
                 bdiff,
 #endif /* RADIATION */
 #if defined(QUANTUM)
                 gamma0,
-                invbetagamma2,
+                Param->invbetagamma2,
                 Param->mass_ratio,
                 charge2,
                 Param->thread_rng,
@@ -386,12 +384,12 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         r_in = mxGetDoubles(plhs[0]);
 
         #if defined(RADIATION) || defined(QUANTUM)
-        double Energy=atGetOptionalDouble(ElemData,"Energy",0.0); check_error();
+        double energy=atGetOptionalDouble(ElemData,"Energy",0.0); check_error();
         double rest_energy = 0.0;
         double charge = -1.0;
-        if (nrhs > 2) atProperties(prhs[2], &Energy, &rest_energy, &charge);
-        double gamma0 = atGamma(Energy, Energy, rest_energy);
-        double invbetagamma2 = atInvBetaGamma2(Energy, rest_energy);
+        if (nrhs > 2) atProperties(prhs[2], &energy, &rest_energy, &charge);
+        double gamma0 = atGamma(energy, energy, rest_energy);
+        double invbetagamma2 = rest_energy*rest_energy/((energy - rest_energy)*(energy + rest_energy));
         double mass_ratio = atMassRatio(rest_energy);
         double charge2 = charge*charge;
         #endif

@@ -204,7 +204,7 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
         struct elem **elemdata = lattice_data->elemdata_list;
         double s_coord = 0.0;
 /*      Update energy-related parameters when ramping */
-        energy_parameters(&param, param.energy);
+//      energy_parameters(&param, new_energy);
 
         if (start_elem != 0) {
             /* Update pointers and s_coord when start_elem is not 0 */

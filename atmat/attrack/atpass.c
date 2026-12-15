@@ -12,6 +12,7 @@
 #include "atvelocity.h"
 #include "elempass.h"
 #include "atrandom.c"
+#include "default_parameters.h"
 #include "ringproperties.c"
 
 /* Get ready for R2018a C matrix API */
@@ -302,28 +303,19 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     }
     #endif /*_OPENMP*/
 
-    param.common_rng = &common_state;
-    param.thread_rng = &thread_state;
-    param.energy = 0.0;
-    param.rest_energy = 0.0;
-    param.charge = -1.0;
-    param.nbunch = 1;
-    param.num_turns = num_turns;
-    param.bdiff = NULL;
-    
+    default_parameters(&param, 1.0e9, &common_state, &thread_state);
+    param.nturn = (keep_counter) ? last_turn : counter;
+
     if (seed >= 0) {
         pcg32_srandom_r(&common_state, seed, AT_RNG_INC);
         pcg32_srandom_r(&thread_state, seed, 0);
     }
-    if (keep_counter)
-        param.nturn = last_turn;
-    else
-        param.nturn = counter;
 
     if (nrhs >= 10) {
         atProperties(RINGPROPERTIES, &param.energy, &param.rest_energy, &param.charge);
     }
-    double invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
+    param.invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
+    param.mass_ratio = atMassRatio(param.rest_energy);
 
 
     if (nlhs >= 2) {
@@ -412,7 +404,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     }
 
     param.RingLength = lattice_length;
-    param.T0 = param.RingLength*sqrt(1.0 + invbetagamma2)/C0;
+    param.T0 = param.RingLength*sqrt(1.0 + param.invbetagamma2)/C0;
 
     if (nrhs >= 5) {    /* subtract 1 for C numbering: 0 to num_elements-1 */
         int nref;
@@ -515,7 +507,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
                 drin=passhook(mxPassArg1, *element, mxPre);
             }
             /* non-relativistic time of flight, entrance half */
-            atVelocityShift(drin, num_particles, 0.5*(*elem_length), invbetagamma2);
+            atVelocityShift(drin, num_particles, 0.5*(*elem_length), param.invbetagamma2);
             if (*integrator) {                      /* pointer to a TrackFunction */
 				*elemdata = (*integrator)(*element,*elemdata,drin,num_particles,&param);
 			}
@@ -526,7 +518,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
                 drin=passmfile(mxPassArg1+1, *element);
             }
             /* non-relativistic time of flight, exit half */
-            atVelocityShift(drin, num_particles, 0.5*(*elem_length), invbetagamma2);
+            atVelocityShift(drin, num_particles, 0.5*(*elem_length), param.invbetagamma2);
             if (mxPost) {                           /* Post-tracking optional function */
                 drin=passhook(mxPassArg1, *element, mxPost);
             }
