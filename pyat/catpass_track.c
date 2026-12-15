@@ -1,8 +1,8 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
+#include "catpass.h"
 #include <math.h>
 #include <float.h>
-#include "catpass.h"
 #include "atvelocity.h"
 #include "atrandom.c"
 #ifdef _OPENMP
@@ -159,13 +159,13 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
     if (end_elem == 0) end_elem = num_elements;
     if (num_elements != 0) {
         if (start_elem >= num_elements) {
-            char errMsg[64];
-            sprintf(errMsg,"start_elem out of range, %lu not in [0..%lu]", start_elem, num_elements-1);
+            char errMsg[120];
+            snprintf(errMsg,sizeof(errMsg),"start_elem out of range, %lu not in [0..%lu]", start_elem, num_elements-1);
             return PyErr_Format(PyExc_ValueError, errMsg);
         }
         if (end_elem > num_elements) {
-            char errMsg[64];
-            sprintf(errMsg,"end_elem out of range, %lu not in [0..%lu]", end_elem, num_elements);
+            char errMsg[120];
+            snprintf(errMsg,sizeof(errMsg),"end_elem out of range, %lu not in [0..%lu]", end_elem, num_elements);
             return PyErr_Format(PyExc_ValueError, errMsg);
         }
         if (start_elem > end_elem) {
