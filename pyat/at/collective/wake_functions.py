@@ -69,15 +69,15 @@ def transverse_resonator_wf(srange, frequency, qfactor, rshunt,
     omegabar = numpy.sqrt(numpy.abs(omega**2 - alpha**2))
     dt = -srange/(beta * clight)
     if qfactor > 0.5:
-        wake = (-(numpy.sign(dt) - 1) * yokoya_factor * rshunt * omega**2 /
+        wake = (-(numpy.sign(dt) - 1) / 2 * yokoya_factor * rshunt * omega**2 /
                 (qfactor * omegabar) *
                 numpy.exp(alpha*dt) * numpy.sin(omegabar*dt))
     elif qfactor == 0.5:
-        wake = (-(numpy.sign(dt) - 1) * yokoya_factor * rshunt * omega**2 /
+        wake = (-(numpy.sign(dt) - 1) / 2 * yokoya_factor * rshunt * omega**2 /
                 qfactor *
                 numpy.exp(alpha * dt) * dt)
     else:
-        wake = (-(numpy.sign(dt) - 1) * yokoya_factor * rshunt * omega**2 /
+        wake = (-(numpy.sign(dt) - 1) / 2 * yokoya_factor * rshunt * omega**2 /
                 (qfactor * omegabar) *
                 numpy.exp(alpha*dt) * numpy.sinh(omegabar*dt))
     return wake
