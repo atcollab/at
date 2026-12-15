@@ -8,12 +8,11 @@
 #ifdef _OPENMP
 #include <omp.h>
 #endif /*_OPENMP*/
-#include "attypes.h"
+#include "atelem.c"
 #include "atvelocity.h"
 #include "elempass.h"
 #include "atrandom.c"
 #include "default_parameters.h"
-#include "ringproperties.c"
 
 /* Get ready for R2018a C matrix API */
 #ifndef mxGetDoubles

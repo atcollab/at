@@ -1,5 +1,7 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
+#include <math.h>
+#include <float.h>
 #include "catpass.h"
 #include "atvelocity.h"
 #include "atrandom.c"
@@ -7,8 +9,6 @@
 #include <string.h>
 #include <omp.h>
 #endif /*_OPENMP*/
-#include <math.h>
-#include <float.h>
 
 #define atPrintf(...) PySys_WriteStdout(__VA_ARGS__)
 
