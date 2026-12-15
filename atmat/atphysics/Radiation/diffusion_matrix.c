@@ -5,9 +5,8 @@
 #include <limits.h>
 #include <math.h>
 #include <mex.h>
-#include "attypes.h"
+#include "atelem.c"
 #include "atrandom.c"
-#include "atconstants.h"
 #include "default_parameters.h"
 #include "atvelocity.h"
 

@@ -1,3 +1,6 @@
+#ifndef RINGPROPERTIES_C
+#define RINGPROPERTIES_C
+
 #include <math.h>
 #include "atconstants.h"
 
@@ -39,3 +42,5 @@ static void atProperties(const mxArray *opts, double *energy, double *rest_energ
         }
     }
 }
+
+#endif /*RINGPROPERTIES_C*/
