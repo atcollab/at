@@ -10,9 +10,8 @@
 #include "atvelocity.h"
 #include <math.h>
 #include <float.h>
+#include "atelem.c"
 #include "atconstants.h"
-
-#define atPrintf(...) PySys_WriteStdout(__VA_ARGS__)
 
 #define ATPY_PASS "trackFunction"
 
@@ -205,6 +204,7 @@ static void default_parameters(struct parameters *param, at_state *module_data)
     param->s_coord = 0.0;
     param->energy = 1.0e9;
     param->rest_energy = 0.0;
+    param->mass_ratio = 1.0;
     param->charge = -1.0;
     param->invbetagamma2 = 0.0;
     param->beam_current = 0.0;
@@ -222,7 +222,7 @@ void run_parameters(
     struct parameters *param,
     PyObject *pyParticle,
     PyObject *pyEnergy,
-    PyArrayObject *bspos
+    PyArrayObject *pyBunchSpos
 )
 {
     if (pyParticle != NULL) {
@@ -230,13 +230,14 @@ void run_parameters(
         GET_ATTRIBUTE(&param->charge, PyFloat_AsDouble, pyParticle, "charge");
         GET_ATTRIBUTE(&param->energy, PyFloat_AsDouble, pyParticle, "energy");
     }
+    param->mass_ratio = atMassRatio(param->rest_energy);
 
     if (pyEnergy != NULL) {
         param->energy = PyFloat_AsDouble(pyEnergy);
     }
 
-    if (bspos != NULL)
-        param->bunch_spos = PyArray_DATA(bspos);
+    if (pyBunchSpos != NULL)
+        param->bunch_spos = PyArray_DATA(pyBunchSpos);
 }
 
 /* Fill the param structure with data form the Lattice object */
@@ -249,11 +250,11 @@ static void lattice_parameters(at_state *module_data, lat_state *lattice_data, P
     PyObject *pyEnergy = PyObject_GetAttrString(lattice, "energy");
     if (pyEnergy == NULL) PyErr_Clear();
 
-    PyArrayObject *bspos = (PyArrayObject *)PyObject_GetAttrString(lattice, "bunch_spos");
-    lattice_data->bunch_spos = bspos;
-    if (bspos == NULL) PyErr_Clear();
+    PyArrayObject *pyBunchSpos = (PyArrayObject *)PyObject_GetAttrString(lattice, "bunch_spos");
+    lattice_data->bunch_spos = pyBunchSpos;
+    if (pyBunchSpos == NULL) PyErr_Clear();
 
-    run_parameters(param, pyParticle, pyEnergy, bspos);
+    run_parameters(param, pyParticle, pyEnergy, pyBunchSpos);
     Py_XDECREF(pyParticle);
     Py_XDECREF(pyEnergy);
 

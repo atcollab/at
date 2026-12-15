@@ -160,12 +160,12 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
     if (num_elements != 0) {
         if (start_elem >= num_elements) {
             char errMsg[64];
-            sprintf(errMsg,"start_elem out of range, %d not in [0..%d]",start_elem, num_elements-1);
+            sprintf(errMsg,"start_elem out of range, %lu not in [0..%lu]", start_elem, num_elements-1);
             return PyErr_Format(PyExc_ValueError, errMsg);
         }
         if (end_elem > num_elements) {
             char errMsg[64];
-            sprintf(errMsg,"end_elem out of range, %d not in [0..%d]",start_elem, num_elements);
+            sprintf(errMsg,"end_elem out of range, %lu not in [0..%lu]", end_elem, num_elements);
             return PyErr_Format(PyExc_ValueError, errMsg);
         }
         if (start_elem > end_elem) {

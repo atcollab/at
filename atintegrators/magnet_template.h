@@ -291,18 +291,17 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->EApertures=EApertures;
         Elem->RApertures=RApertures;
     }
-    #if defined(RADIATION) || defined(QUANTUM)
-    double gamma0 = atGamma(Param->energy, Elem->Energy, Param->rest_energy); check_error();
-    double invbetagamma2 = atInvBetaGamma2(atEnergy(Param->energy, Elem->Energy), Param->rest_energy);
-    double mass_ratio = atMassRatio(Param->rest_energy);
-    double charge2 = Param->charge*Param->charge;
-    #ifdef DIFFUSION
-    double *bdiff = Param->bdiff;
-    #elif defined RADIATION
-    double *bdiff = NULL;
-    #endif
-    #endif
     if ((num_particles > 0) && (r_in) && (Elem->Length != 0.0)) {
+        #if defined(RADIATION) || defined(QUANTUM)
+        double gamma0 = atGamma(Param->energy, Elem->Energy, Param->rest_energy); check_error();
+        double invbetagamma2 = atInvBetaGamma2(atEnergy(Param->energy, Elem->Energy), Param->rest_energy);
+        double charge2 = Param->charge*Param->charge;
+        #ifdef DIFFUSION
+        double *bdiff = Param->bdiff;
+        #elif defined RADIATION
+        double *bdiff = NULL;
+        #endif  /* DIFFUSION */
+        #endif  /* RADIATION || QUANTUM */
         magnet(r_in, Elem->Length, Elem->BendingAngle,
                 Elem->PolynomA, Elem->PolynomB,
                 Elem->MaxOrder, Elem->NumIntSteps, Elem->EntranceAngle, Elem->ExitAngle,
@@ -324,14 +323,14 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
 #if defined(RADIATION)
                 gamma0,
                 invbetagamma2,
-                mass_ratio,
+                Param->mass_ratio,
                 charge2,
                 bdiff,
 #endif /* RADIATION */
 #if defined(QUANTUM)
                 gamma0,
                 invbetagamma2,
-                mass_ratio,
+                Param->mass_ratio,
                 charge2,
                 Param->thread_rng,
 #endif /* QUANTUM */
