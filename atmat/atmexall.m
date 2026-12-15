@@ -13,6 +13,10 @@ function atmexall(varargin)
 %	-opencl OCL_PATH Build the GPU tracking support using OpenCL
 %               Use "-opencl default" for using standard OpenCL install
 %   -c_only     Do no compile C++ passmethods
+%   -march ARCH Optimise for the target architecture ARCH (Unix only),
+%               for instance "-march native" or "-march x86-64-v3" (AVX2).
+%               The binaries do not run on processors lacking these
+%               instructions: do not use it for distribution.
 %   -DOMP_PARTICLE_THRESHOLD=n
 %               Set the parallelisation threshold to n particles
 %               (Default 10)
@@ -33,6 +37,7 @@ pdir=fullfile(fileparts(atroot),'atintegrators');
 [miss_only,varargs]=getflag(varargs,'-missing');
 [c_only,varargs]=getflag(varargs,'-c_only');
 [fail,varargs]=getflag(varargs,'-fail');
+[march,varargs]=getoption(varargs,'-march','None');
 force=~miss_only;
 
 atoptions=[varargs {['-D',computer]}];
@@ -44,10 +49,17 @@ else
 end
 
 if isunix
-    cflags={'-std=c99'};
+    cflags={'-std=c99', '-fno-math-errno', '-ffp-contract=off'};
     compformat='CFLAGS="$CFLAGS %s"';
     linkformat='LDFLAGS="$LDFLAGS %s"';
+    atoptions=[atoptions {'COPTIMFLAGS="$COPTIMFLAGS -O3"'}];
+    if ~strcmp(march,'None')
+        cflags=[cflags {['-march=' march]}];
+    end
 else
+    if ~strcmp(march,'None')
+        warning('AT:atmexall', '-march is ignored on Windows');
+    end
     cflags={};
     compformat='COMPFLAGS="$COMPFLAGS %s"';
     linkformat='LINKFLAGS="$LINKFLAGS %s"';

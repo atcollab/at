@@ -25,10 +25,13 @@ def _set_environ(func):
         omp_threshold = _get_option(config_settings, "OMP_PARTICLE_THRESHOLD", "None")
         if omp_threshold is not None:
             os.environ["OMP_PARTICLE_THRESHOLD"] = str(omp_threshold)
+        if config_settings and "march" in config_settings:
+            os.environ["MARCH"] = config_settings["march"]
         print("** MPI:", os.environ.get("MPI", "None"))
         print("** OPENMP:", os.environ.get("OPENMP", "None"))
         print("** CUDA:", os.environ.get("CUDA", "None"))
         print("** OPENCL:", os.environ.get("OPENCL", "None"))
+        print("** MARCH:", os.environ.get("MARCH", "None"))
         ret = func(wheel_dir, config_settings, metadata_dir)
         print("** Leaving set_environ")
         return ret

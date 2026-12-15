@@ -13,7 +13,7 @@ const double CST2 = 5.0 * ROOT_3 / 6.0 * alpha0; // []
 
 /*this is quite ugly....but avoids reading form file*/
 
-static int nt = 347;
+static const int nt = 347;
 static double t[347][2] =
 {{0.005               	,0.2088668402642263},
 {0.006               	,0.22171632120150683},
@@ -405,31 +405,15 @@ static double bs_invfunc(double y, double lo, double hi, double delta)
 
 static int bs_table(double y)
 {
-    int hi, lo, x;
-    int ip;
+    const double (*base)[2] = t;
+    int n = nt;
 
-    lo = 0;
-    hi = nt + 1;
-
-    do {
-        x = (int)floor((lo + hi) / 2);
-        if (t[x][1] < y) {
-            lo = (int)floor(x + 1);
-        } else if (t[x][1] > y) {
-            hi = (int)floor(x);
-        } else {
-            ip = (int)floor(x);
-            return ip;
-        };
-    } while (lo < hi);
-
-    if ((t[hi][1] - y) < (y - t[lo][1])) {
-        ip = hi;
-        return ip;
-    } else {
-        ip = lo;
-        return ip;
+    while (n > 1) {
+        int half = n / 2;
+        base = (base[half][1] < y) ? base + half : base;
+        n -= half;
     }
+    return (int)(base - t) + ((*base)[1] < y);
 }
 
 static double interpolate(int ip, double p)
@@ -466,39 +450,40 @@ static double getEnergy(pcg32_random_t *rng, double ec)
     return re * ec;
 }
 
-#define INTEGRATOR_PREFIX \
-    double dp1 = 1.0 + r6[4]; \
-    double energy = sqrt(dp1 * dp1 + invbetagamma2); \
-    double gamma = betagamma0 * energy; \
-    double cstec = CST1 * mass_ratio * gamma * gamma * energy; \
-    double cstng = CST2 * charge2 * gamma * SQR(dp1 / energy); \
-    double p_norm = 1.0 / dp1; \
-    double xp0 = r6[1] * p_norm; \
-    double yp0 = r6[3] * p_norm; \
-    double s0 = r6[5];
+static void photon_emission(const double *r_start, double *r6, double SL, double irho, double betagamma0,
+    double invbetagamma2, double mass_ratio, double charge2, pcg32_random_t *rng)
+{
+    double dp1 = 1.0 + r_start[4];
+    double energy = sqrt(dp1 * dp1 + invbetagamma2);
+    double gamma = betagamma0 * energy;
+    double cstec = CST1 * mass_ratio * gamma * gamma * energy;
+    double cstng = CST2 * charge2 * gamma * SQR(dp1 / energy);
+    double p_norm = 1.0 / dp1;
+    double xp0 = r_start[1] * p_norm;
+    double yp0 = r_start[3] * p_norm;
+    double s0 = r_start[5];
 
+    double dxp = r6[1] * p_norm - xp0 - irho * SL;
+    double dyp = r6[3] * p_norm - yp0;
+    double ds = r6[5] - s0;
 #ifdef ABSOLUTE_PATH_LENGTH
-#define SLDS ds
+    double path_length = ds;
 #else
-#define SLDS (SL + ds)
+    double path_length = SL + ds;
 #endif
 
-#define INTEGRATOR_SUFFIX \
-    double dxp = r6[1] * p_norm - xp0 - irho * SL; \
-    double dyp = r6[3] * p_norm - yp0; \
-    double ds = r6[5] - s0; \
-    \
-    double rho = SLDS / sqrt(dxp * dxp + dyp * dyp); \
-    \
-    double ng = cstng / rho * SLDS; \
-    double ec = cstec / rho; \
-    \
-    int nph = atrandp_r(rng, ng); \
-    \
-    double dee = 0.0; \
-    for (int i = 0; i < nph; i++) { \
-        dee = dee + getEnergy(rng, ec); \
-    }; \
-    r6[4] = r6[4] - dee; \
-    r6[1] = r6[1] * p_norm * (1 + r6[4]); \
+    double rho = path_length / sqrt(dxp * dxp + dyp * dyp);
+
+    double ng = cstng / rho * path_length;
+    double ec = cstec / rho;
+
+    int nph = atrandp_r(rng, ng);
+
+    double dee = 0.0;
+    for (int i = 0; i < nph; i++) {
+        dee = dee + getEnergy(rng, ec);
+    };
+    r6[4] = r6[4] - dee;
+    r6[1] = r6[1] * p_norm * (1 + r6[4]);
     r6[3] = r6[3] * p_norm * (1 + r6[4]);
+}
