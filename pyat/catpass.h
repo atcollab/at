@@ -66,6 +66,7 @@ void run_parameters(
     PyArrayObject *bspos
 );
 void energy_parameters(struct parameters *param, double energy);
+void print_parameters(struct parameters *param);
 
 static void *error_return(int elem_number, int count, ...)
 {
