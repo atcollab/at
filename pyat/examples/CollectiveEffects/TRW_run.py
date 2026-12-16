@@ -75,9 +75,8 @@ def launch():
 
     sigmac = 1e8
     rvac = 15e-3
-    beta = 1
     welem = ResWallElement('wake', ring, srange, WakeComponent.DX,
-                           ring.circumference, rvac, sigmac, beta,
+                           ring.circumference, rvac, sigmac,
                            Nslice=1, Nturns=wturns)
     fring.append(welem)
 
