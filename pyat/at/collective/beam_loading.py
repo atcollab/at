@@ -398,6 +398,14 @@ class BeamLoadingElement(RFCavity, Collective):
             )
             raise AtError(err_string)
 
+        if self._passive_vset <= 0 and self._cavitymode == 3:
+            err_string = (
+                f"PassiveVoltage ({self._passive_vset} V) must be strictly positive. "
+                "It is the amplitude of the beam induced voltage, the "
+                "polarity is given by the sign of detune."
+            )
+            raise AtError(err_string)
+
         # Check that the cavity frequency provided is SystemHarmonic * ring.rf_frequency
         check_frequency = np.abs(frequency - self.SystemHarmonic * ring.rf_frequency)
         if check_frequency > 1.0:  # 1 Hz is the limit for the float check
