@@ -74,15 +74,16 @@ static void getbounds(double *r_in, int nbunch, int num_particles, double *smin,
             smin[i] = DBL_MAX;
             smax[i] = -DBL_MAX;
         }
-        /*First find the min and the max of the distribution*/  
+        /*First find the min and the max of the distribution*/
+        ib = 0;     /* ib = i%nbunch, without the integer division */
         for (i=0;i<num_particles;i++) {
             rtmp = r_in+i*6;
-            ib = i%nbunch;
             if (!atIsNaN(rtmp[0])) {
                 register double ct = rtmp[5];
                 if (ct>smax[ib]) smax[ib] = ct;
                 if (ct<smin[ib]) smin[ib] = ct;
             }
+            if (++ib == nbunch) ib = 0;
         }
 
         #ifdef MPI
@@ -132,9 +133,9 @@ static void slice_bunch(double *r_in,int num_particles,int nslice,int nturns,
 
 
     /*slices sorted from head to tail (increasing ct)*/
+    ib = 0;     /* ib = i%nbunch, without the integer division */
     for (i=0;i<num_particles;i++) {
         rtmp = r_in+i*6;
-        ib = i%nbunch;
         np_bunch[ib] += 1.0;
         if (!atIsNaN(rtmp[0])) {
             register double x = rtmp[0];
@@ -155,14 +156,18 @@ static void slice_bunch(double *r_in,int num_particles,int nslice,int nturns,
                 pslice[i] = ii; 
             }
             else {
-                ii = (int)fmin(floor((ct-smin[ib])/hz[ib]), nslice-1) + ib*nslice;
+                /* smin <= ct < smax: truncation is floor, and avoids a libm call */
+                ii = (int)((ct-smin[ib])/hz[ib]);
+                if (ii > nslice-1) ii = nslice-1;
+                ii += ib*nslice;
                 weight[ii] += 1.0;
                 xpos[ii] += x;
                 ypos[ii] += y;
                 zpos[ii] += ct;
-                pslice[i] = ii;              
+                pslice[i] = ii;
             }
         }
+        if (++ib == nbunch) ib = 0;
     }
 
     #ifdef MPI
