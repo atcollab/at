@@ -27,7 +27,7 @@ import sys
 import copy
 import math
 
-from typing import Any, SupportsIndex
+from typing import TYPE_CHECKING, Any, SupportsIndex
 from collections.abc import Callable, Iterable, Generator
 import warnings
 import contextlib
@@ -133,6 +133,122 @@ class Lattice(list):
     _particle: Particle
     _beam_current: float
     _cell_harmnumber: float
+
+    if TYPE_CHECKING:
+        # Methods and properties attached to Lattice at import time by other
+        # modules ("Lattice.xxx = xxx"). They are declared here only for static
+        # analysis tools (IDE completion, type checkers). Keep it in sync when
+        # attaching new methods to Lattice.
+
+        # at.lattice
+        from .utils import (
+            get_uint32_index,
+            get_bool_index,
+            get_elements,
+            get_s_pos,
+            get_value_refpts,
+            set_value_refpts,
+        )
+        from .utils import _refcount as refcount
+        from .utils import refpts_iterator as select
+        from .geometry import get_geometry
+        from .transformation import set_rotation, set_tilt, set_shift
+        from .cavity_access import (
+            Frf as _Frf,
+            get_rf_voltage,
+            get_rf_frequency,
+            get_rf_timelag,
+            set_rf_voltage,
+            set_rf_frequency,
+            set_rf_timelag,
+            set_cavity,
+        )
+
+        rf_voltage: float  #: RF voltage of the full ring [V]
+        rf_timelag: float  #: Time lag of the fundamental mode [m]
+
+        @property
+        def rf_frequency(self) -> float:
+            """Fundamental RF frequency [Hz]."""
+
+        @rf_frequency.setter
+        def rf_frequency(self, value: float | _Frf) -> None: ...
+
+        # at.latticetools
+        from ..latticetools.matching import ring_match as match
+
+        # at.load
+        from ..load.allfiles import load_lattice as _load_lattice
+        from ..load.allfiles import save_lattice as save
+        from ..load.xtcompat import lattice_from_line as _lattice_from_line
+        from ..load.xtcompat import line_from_lattice as to_xtrack
+
+        load = staticmethod(_load_lattice)
+        from_xtrack = staticmethod(_lattice_from_line)
+
+        # at.tracking
+        from ..tracking.track import lattice_track as track
+
+        # at.physics
+        from ..physics.linear import (
+            linopt,
+            linopt2,
+            linopt4,
+            linopt6,
+            get_optics,
+            avlinopt,
+            get_tune,
+            get_chrom,
+        )
+        from ..physics.matrix import find_m44, find_m66
+        from ..physics.orbit import (
+            find_sync_orbit,
+            find_orbit,
+            find_orbit4,
+            find_orbit6,
+        )
+        from ..physics.radiation import (
+            ohmi_envelope,
+            get_radiation_integrals,
+            tapering,
+        )
+        from ..physics.rdt import get_rdts
+        from ..physics.revolution import (
+            get_mcf,
+            get_slip_factor,
+            get_revolution_frequency,
+        )
+        from ..physics.energy_loss import get_energy_loss, set_cavity_phase
+        from ..physics.ring_parameters import (
+            radiation_parameters,
+            envelope_parameters,
+        )
+
+        mcf: float  #: Momentum compaction factor
+        slip_factor: float  #: Slip factor
+        energy_loss: float  #: Energy loss per turn [eV]
+
+        # at.acceptance
+        from ..acceptance.acceptance import (
+            get_acceptance,
+            get_horizontal_acceptance,
+            get_vertical_acceptance,
+            get_momentum_acceptance,
+        )
+        from ..acceptance.touschek import (
+            get_bunch_length_espread,
+            get_lifetime,
+            get_scattering_rate,
+            get_polarization_scattering_rate,
+        )
+
+        # at.plot
+        from ..plot.specific import plot_beta, plot_trajectory
+        from ..plot.standalone import (
+            plot_acceptance,
+            plot_geometry,
+            plot_RF_bucket_hamiltonian,
+        )
 
     # noinspection PyUnusedLocal
     def __init__(
