@@ -56,7 +56,7 @@ void BeamMomentsPass(double *r_in, int nbunch, int num_particles, struct elem *E
     for (i=0; i<nbunch; i++){
         for (ii=0; ii<6; ii++){
             meanp[6*i+ii] = meanp[6*i+ii]/nparts[i];
-            stdp[6*i+ii] = sqrt(stdp[6*i+ii]/nparts[i]-meanp[6*i+ii]*meanp[6*i+ii]); 
+            stdp[6*i+ii] = sqrt(fmax(stdp[6*i+ii]/nparts[i]-meanp[6*i+ii]*meanp[6*i+ii], 0.0)); 
         }
     }    
 

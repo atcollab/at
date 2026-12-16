@@ -52,13 +52,22 @@ static void rotate_table_history(long nturns,long nslice,double *turnhistory,dou
 };
 
 static void getbounds(double *r_in, int nbunch, int num_particles, double *smin,
-               double *smax, double *z_cuts){
+               double *smax, double *z_cuts, double *bunch_spos, double *fillpattern,
+               int harmonic_number, double circumference){
     double *rtmp;
     int i, ib;
     if(z_cuts){
+        int ibucket = 0;
         for(i=0;i<nbunch; i++){
-            smin[i] = z_cuts[0];
-            smax[i] = z_cuts[1];
+            double bucket_offset = 0.0;
+            while(ibucket<harmonic_number && fillpattern[ibucket]==0.0) ibucket++;
+            if(ibucket<harmonic_number && circumference>0.0){
+                double bucket_length = circumference/harmonic_number;
+                bucket_offset = bucket_length*(ibucket-round(bunch_spos[i]/bucket_length));
+            }
+            smin[i] = z_cuts[0]+bucket_offset;
+            smax[i] = z_cuts[1]+bucket_offset;
+            ibucket++;
         }
     }else{
         for(i=0;i<nbunch; i++){
@@ -83,6 +92,10 @@ static void getbounds(double *r_in, int nbunch, int num_particles, double *smin,
         #endif
 
         for(i=0;i<nbunch;i++){
+            if(smin[i]>smax[i]){
+                smin[i] = 0.0;
+                smax[i] = 0.0;
+            }
             if(smin[i]==smax[i]){
                 smin[i] -= 1.0e-12;
                 smax[i] += 1.0e-12;
@@ -94,7 +107,8 @@ static void getbounds(double *r_in, int nbunch, int num_particles, double *smin,
 
 static void slice_bunch(double *r_in,int num_particles,int nslice,int nturns,
                  int nbunch,double *bunch_spos,double *bunch_currents,
-                 double *turnhistory,int *pslice,double *z_cuts){
+                 double *turnhistory,int *pslice,double *z_cuts,
+                 double *fillpattern,int harmonic_number,double circumference){
     
     int i,ii,ib;
     double *rtmp;
@@ -103,7 +117,8 @@ static void slice_bunch(double *r_in,int num_particles,int nslice,int nturns,
     double *smax = atMalloc(nbunch*sizeof(double));
     double *hz = atMalloc(nbunch*sizeof(double));
     double *np_bunch = atMalloc(nbunch*sizeof(double));
-    getbounds(r_in,nbunch,num_particles,smin,smax,z_cuts);     
+    getbounds(r_in,nbunch,num_particles,smin,smax,z_cuts,bunch_spos,fillpattern,
+              harmonic_number,circumference);
     
     for(i=0;i<nbunch;i++){
         hz[i] = (smax[i]-smin[i])/(nslice);
@@ -140,7 +155,7 @@ static void slice_bunch(double *r_in,int num_particles,int nslice,int nturns,
                 pslice[i] = ii; 
             }
             else {
-                ii = (int)(floor((ct-smin[ib])/hz[ib])) + ib*nslice;
+                ii = (int)fmin(floor((ct-smin[ib])/hz[ib]), nslice-1) + ib*nslice;
                 weight[ii] += 1.0;
                 xpos[ii] += x;
                 ypos[ii] += y;
@@ -292,8 +307,8 @@ static void compute_kicks_phasor(int nslice, int nbunch, int nturns, double *tur
     double wi;
     double selfkick;
     double dt=0.0;
-    double *turnhistoryZ = turnhistory+nslice*nbunch*nturns*2;
-    double *turnhistoryW = turnhistory+nslice*nbunch*nturns*3;
+    double *turnhistoryZ = turnhistory+nslice*nbunch*(nturns*3-1);
+    double *turnhistoryW = turnhistory+nslice*nbunch*(nturns*4-1);
     double omr = TWOPI*resfreq;
     double complex vbeam_complex = vbeam_phasor[0]*cexp(_Complex_I*vbeam_phasor[1]);
     double kloss = rshunt*omr/(2*qfactor);

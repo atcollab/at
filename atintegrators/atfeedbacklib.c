@@ -186,7 +186,7 @@ static void update_vgen(double *vcav, double *vgen, double *vcav_meas, double vo
                         double phasegain, double *VoltDelay, double *PhaseDelay, int delay,
                         int open){
     double diff_Amp = VoltDelay[delay-1] - vcav[0];
-    double diff_Phase = PhaseDelay[delay-1] - vcav[1];
+    double diff_Phase = remainder(PhaseDelay[delay-1] - vcav[1], TWOPI);
     if(open==0){
         vgen[0] -= voltgain * diff_Amp;
         vgen[1] -= phasegain * diff_Phase;
@@ -237,8 +237,6 @@ void update_passive_frequency(double *vbeam, double *vcav, double *vgen,
     is detuned negatively, the psi needs to be decreased to reduce
     the voltage.
     */
-        
-    int sg = (psi<0) - (psi>0);
 
     TunerParams[0] += 1; // TunerCount        
     TunerParams[1] += vset - vpeak; //DeltaV
@@ -251,7 +249,7 @@ void update_passive_frequency(double *vbeam, double *vcav, double *vgen,
         delta_psi is inf, which even when multiplied by 0 gives nan
         */
         if (grad!=0.0){
-            vgen[2] += sg*delta_psi*TunerGain;
+            vgen[2] -= delta_psi*TunerGain;
         }
         
         TunerParams[0] = 0.0; //TunerCount
