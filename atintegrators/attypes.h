@@ -11,8 +11,8 @@ struct elem;
 
 struct parameters
 {
-  unsigned long long nturn;
-  unsigned long long num_turns;
+  uint32_t nturn;
+  uint32_t num_turns;
   double RingLength;
   double T0;
   double s_coord;
