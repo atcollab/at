@@ -194,8 +194,8 @@ static struct LibraryListElement* get_track_function(at_state *module_data, PyOb
 
 void print_parameters(struct parameters *param)
 {
-    atPrintf("nturn: %llu\n", param->nturn);
-    atPrintf("num_turns: %llu\n", param->num_turns);
+    atPrintf("nturn: %u\n", param->nturn);
+    atPrintf("num_turns: %u\n", param->num_turns);
     atPrintf("RingLength: %g\n", param->RingLength);
     atPrintf("T0: %g\n", param->T0);
     atPrintf("s_coord: %g\n", param->s_coord);

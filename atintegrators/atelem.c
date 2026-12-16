@@ -221,11 +221,42 @@ static long* atGetOptionalLongArray(const mxArray *ElemData, const char *fieldna
 #if defined(PYAT)
 
 typedef PyObject atElem;
-#define check_error() if (PyErr_Occurred()) return NULL
-/* atError and atWarning must be followed by a call to check_error() in the main trackFunction */
-#define atError(...) PyErr_Format(PyExc_ValueError, __VA_ARGS__)
+
+static PyObject *error_occurred()
+{
+    NPY_ALLOW_C_API_DEF
+    NPY_ALLOW_C_API
+    PyObject *result = PyErr_Occurred();
+    NPY_DISABLE_C_API
+    return result;
+}
+#define check_error() if (error_occurred()) return NULL
+
+/* atError must be followed by a call to check_error() in the main trackFunction */
+static void atError(const char *format, ...)
+{
+    NPY_ALLOW_C_API_DEF
+    va_list args;
+    va_start(args, format);
+    NPY_ALLOW_C_API
+    PyErr_Format(PyExc_ValueError, format, args);
+    NPY_DISABLE_C_API
+    va_end(args);
+}
+
 #define atWarning(...) PyErr_WarnFormat(PyExc_RuntimeWarning, 0, __VA_ARGS__)
-#define atPrintf(...) PySys_WriteStdout(__VA_ARGS__)
+
+static void atPrintf(const char *format, ...)
+{
+    NPY_ALLOW_C_API_DEF
+    va_list args;
+    va_start(args, format);
+    NPY_ALLOW_C_API
+    PySys_WriteStdout(format, args);
+    NPY_DISABLE_C_API
+    va_end(args);
+}
+// #define atPrintf(...) PySys_WriteStdout(__VA_ARGS__)
 
 static int array_imported = 0;
 
