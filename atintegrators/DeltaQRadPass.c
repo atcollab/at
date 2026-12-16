@@ -84,7 +84,7 @@ void DeltaQRadPass(double *r_in, int num_particles, double *alpha,
             jy = 0.5*(gy*y*y+2.0*alphay*y*yp+betay*yp*yp);
             
             dqx_chrom = 0.0 ; dqy_chrom = 0.0; factorial=1.0; tmpdp = dpp;
-            for(iq=0;iq<chrom_maxorder+1; iq++) {
+            for(iq=0;iq<chrom_maxorder; iq++) {
                 factorial *= iq + 1;
                 dqx_chrom += chromx[iq] * tmpdp / factorial;
                 dqy_chrom += chromy[iq] * tmpdp / factorial;
@@ -95,7 +95,7 @@ void DeltaQRadPass(double *r_in, int num_particles, double *alpha,
             if(alphac && alphac_maxorder>0){
                 /*Start at second order*/
                 tmpdp = dpp*dpp;
-                for(iq=1;iq<alphac_maxorder+1; iq++) {
+                for(iq=1;iq<alphac_maxorder; iq++) {
                     dct += alphac[iq] * tmpdp;
                     tmpdp *= dpp;
                 }
