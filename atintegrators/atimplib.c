@@ -194,6 +194,42 @@ static void slice_bunch(double *r_in,int num_particles,int nslice,int nturns,
     atFree(hz);
 };
 
+/* index_from_hunt returns the index i such that table[i] <= value < table[i+1],
+ * searching outwards from the guess i0 and then by bisection (Numerical Recipes
+ * "hunt"). Requires table[0] <= value < table[n-1]. For successive values close
+ * to each other the cost is O(1) instead of O(log n). Use i0 = -1 when there is
+ * no guess. */
+static int index_from_hunt(const double *table, int n, double value, int i0){
+    int lo = i0, hi, inc = 1;
+    if (lo < 0 || lo > n-2) {
+        lo = 0;
+        hi = n-1;
+    }
+    else if (value >= table[lo]) {
+        hi = lo+1;
+        while (hi < n-1 && value >= table[hi]) {
+            lo = hi;
+            inc <<= 1;
+            hi = (lo+inc < n-1) ? lo+inc : n-1;
+        }
+    }
+    else {
+        hi = lo;
+        lo = hi-1;
+        while (lo > 0 && value < table[lo]) {
+            hi = lo;
+            inc <<= 1;
+            lo = (hi-inc > 0) ? hi-inc : 0;
+        }
+    }
+    while (hi-lo > 1) {
+        int mid = (lo+hi) >> 1;
+        if (value >= table[mid]) lo = mid;
+        else hi = mid;
+    }
+    return lo;
+}
+
 static void compute_kicks(int nslice,int nturns,int nelem,
                    double *turnhistory,double *waketableT,double *waketableDX,
                    double *waketableDY,double *waketableQX,double *waketableQY,
@@ -225,13 +261,14 @@ static void compute_kicks(int nslice,int nturns,int nelem,
     #endif
     for(i=nslice*(nturns-1);i<nslice*nturns;i++){  
         if(turnhistoryW[i]>0.0 && rank==(i+size)%size){
+            index = -1;
             for (ii=0;ii<nslice*nturns;ii++){
                 ds = turnhistoryZ[i]-turnhistoryZ[ii];
                 wi = turnhistoryW[ii];
                 if(wi>0.0 && ds>=waketableT[0] && ds<waketableT[nelem-1]){
                     dx = turnhistoryX[ii];
                     dy = turnhistoryY[ii];
-                    index = index_from_bisection(waketableT,ds,nelem,0,0);
+                    index = index_from_hunt(waketableT,nelem,ds,index);
                     if(waketableDX)kx[i-nslice*(nturns-1)] += dx*normfact[0]*wi*interpolTable(waketableDX,waketableT,ds,index);
                     if(waketableDY)ky[i-nslice*(nturns-1)] += dy*normfact[1]*wi*interpolTable(waketableDY,waketableT,ds,index);
                     if(waketableQX)kx2[i-nslice*(nturns-1)] += normfact[0]*wi*interpolTable(waketableQX,waketableT,ds,index);
