@@ -29,8 +29,9 @@ Some AT element attributes have no Elegant equivalent, and vice versa.
 
 When exporting to an Elegant file:
 
-- `FringeBendEntrance`, `FringeBendExit`, `FringeQuadEntrance`, `FringeQuadExit` are
-  discarded,
+- the dipole and quadrupole fringe fields, `NumIntSteps` and the PassMethods are
+  converted back as listed below for reading. `FringeBendEntrance`,
+  `FringeBendExit` = 2, 3, 4 are exported as `EDGE1_EFFECTS`, `EDGE2_EFFECTS` = 1,
 - `R1`, `R2`, `T1`, `T2` are discarded,
 - `RApertures`, `EApertures` are discarded.
 
@@ -40,6 +41,22 @@ When reading an Elegant file:
 - `DX`, `DZ` are converted to `T1`and `T2` attributes,
 - `N_SLICES`, if specified, is converted to `NumIntSteps`. If not, `NumIntSteps` is
   left to its default value (10).
+- PassMethods follow the Elegant integrators: CSBEND, SBEN, RBEN use
+  :ref:`ExactCurvilinearBendPass` (``BndMPoleSymplectic4Pass`` with
+  `EXPAND_HAMILTONIAN=1`), KQUAD, KSEXT, KOCT, KQUSE and thick MULT use
+  ``ExactMultipolePass`` (``StrMPoleSymplectic4Pass`` with `EXPAND_HAMILTONIAN=1`),
+  EDRIFT uses ``ExactDriftPass``, EKICKER, EHKICK, EVKICK use
+  :ref:`ExactCorrectorPass`,
+- CSBEND `EDGE1_EFFECTS`, `EDGE2_EFFECTS` = 0, 1 (default), 4 are converted to
+  `FringeBendEntrance`, `FringeBendExit` = 0, 1, 5; `FINT` (default 0.5), `FINT1`,
+  `FINT2`, `H1`, `H2` are kept, `K1` ... `K8` go to `PolynomB`,
+- KQUAD `EDGE1_EFFECTS`, `EDGE2_EFFECTS` = 2, 3 and the fringe integrals `I0P` ...
+  `LAMBDA2M` are converted to `FringeQuadEntrance`, `FringeQuadExit` = 2 and
+  `fringeIntM0`, `fringeIntP0` (1 without fringe integrals). `EDGE_EFFECTS` = 1 has no
+  effect without fringe integrals,
+- unsupported parameters (CSBEND `EDGE_ORDER` > 1, `NONLINEAR=0`, `EXPANSION_ORDER`,
+  `FRINGE1K0` ... `FRINGE2K6`, other `EDGE_EFFECTS` values, KQUAD `EDGE_EFFECTS` = 1
+  with fringe integrals) give a warning.
 
 2. Usage
 --------
@@ -71,7 +88,14 @@ from .allfiles import register_format
 from .file_input import ElementDescr, BaseParser, UpperCaseParser
 from .file_input import skip_class, ignore_class
 from .file_output import Exporter
-from ..lattice import Particle, Lattice, elements as elt, tilt_elem, shift_elem
+from ..lattice import (
+    Particle,
+    Lattice,
+    AtWarning,
+    elements as elt,
+    tilt_elem,
+    shift_elem,
+)
 
 # noinspection PyProtectedMember
 from .madx import sinc, _Line, p_dict, p_list
@@ -112,6 +136,42 @@ def elegant_element(func):
     return wrapper
 
 
+def _expanded_pass(params, expand_hamiltonian):
+    """Select the multipole PassMethod from EXPAND_HAMILTONIAN."""
+    params.setdefault(
+        "PassMethod",
+        "StrMPoleSymplectic4Pass" if expand_hamiltonian else "ExactMultipolePass",
+    )
+
+
+def _ignored(name, *parameters):
+    """Warn about Elegant parameters without AT equivalent."""
+    if parameters:
+        warnings.warn(
+            AtWarning(f"{name}: {', '.join(parameters)} not supported, ignored"),
+            stacklevel=3,
+        )
+
+
+def _export_integrator(el, kwargs, expanded_prefix):
+    """Export NumIntSteps and the expanded-Hamiltonian PassMethods."""
+    num_int_steps = kwargs.pop("NumIntSteps", None)
+    if num_int_steps:
+        el["N_SLICES"] = num_int_steps
+    if kwargs.pop("PassMethod", "").startswith(expanded_prefix):
+        el["EXPAND_HAMILTONIAN"] = 1
+
+
+def _edge_effects(name, edge_effects):
+    """AT FringeBend method for an Elegant CSBEND EDGE_EFFECTS value."""
+    if edge_effects in (0, 1):
+        return edge_effects
+    if edge_effects == 4:
+        return 5
+    _ignored(name, f"EDGE_EFFECTS={edge_effects} (using 1)")
+    return 1
+
+
 # ------------------------------
 #  Base class for Elegant elements
 # ------------------------------
@@ -136,6 +196,13 @@ class DRIF(_ElegantElement):
 
 
 # noinspection PyPep8Naming
+class EDRIFT(DRIF):
+    @elegant_element
+    def to_at(self, l=0.0, **params):  # noqa: E741
+        return [elt.Drift(self.name, l, PassMethod="ExactDriftPass", **params)]
+
+
+# noinspection PyPep8Naming
 class MARK(_ElegantElement):
     at2mad: ClassVar[dict[str, str]] = {}
 
@@ -147,47 +214,100 @@ class MARK(_ElegantElement):
 # noinspection PyPep8Naming
 class KQUAD(_ElegantElement):
     @elegant_element
-    def to_at(self, l, k1=0.0, **params):  # noqa: E741
+    def to_at(
+        self,
+        l,  # noqa: E741
+        k1=0.0,
+        edge1_effects=0,
+        edge2_effects=0,
+        i0m=0.0,
+        i1m=0.0,
+        i2m=0.0,
+        i3m=0.0,
+        lambda2m=0.0,
+        i0p=0.0,
+        i1p=0.0,
+        i2p=0.0,
+        i3p=0.0,
+        lambda2p=0.0,
+        expand_hamiltonian=0,
+        **params,
+    ):
+        fringe_int_m = np.array([i0m, i1m, i2m, i3m, lambda2m], dtype=float)
+        fringe_int_p = np.array([i0p, i1p, i2p, i3p, lambda2p], dtype=float)
+        soft_edge = np.any(fringe_int_m != 0.0) or np.any(fringe_int_p != 0.0)
+        if soft_edge:
+            params.update(fringeIntM0=fringe_int_m, fringeIntP0=fringe_int_p)
+        for edge_effects, key in (
+            (edge1_effects, "FringeQuadEntrance"),
+            (edge2_effects, "FringeQuadExit"),
+        ):
+            if edge_effects == 1 and soft_edge:
+                _ignored(self.name, "EDGE_EFFECTS=1 (using FringeQuad 2)")
+            if edge_effects > 1 or (edge_effects == 1 and soft_edge):
+                params[key] = 2 if soft_edge else 1
+        _expanded_pass(params, expand_hamiltonian)
         return [elt.Quadrupole(self.name, l, k1, **params)]
 
     @classmethod
     def from_at(cls, kwargs):
         el = super().from_at(kwargs)
         el.update(p_dict(["", "K1"], kwargs.pop("PolynomB", ())))
+        fringe_int_m = kwargs.pop("fringeIntM0", None)
+        fringe_int_p = kwargs.pop("fringeIntP0", None)
+        for key, elegant_key in (
+            ("FringeQuadEntrance", "EDGE1_EFFECTS"),
+            ("FringeQuadExit", "EDGE2_EFFECTS"),
+        ):
+            if kwargs.pop(key, 0):
+                el[elegant_key] = 2
+        if el.get("EDGE1_EFFECTS") or el.get("EDGE2_EFFECTS"):
+            names = ["I0", "I1", "I2", "I3", "LAMBDA2"]
+            for suffix, values in (("M", fringe_int_m), ("P", fringe_int_p)):
+                if values is not None:
+                    el.update(
+                        (n + suffix, v) for n, v in zip(names, values, strict=True) if v
+                    )
+        _export_integrator(el, kwargs, "StrMPole")
         return el
 
 
 # noinspection PyPep8Naming
 class KSEXT(_ElegantElement):
     @elegant_element
-    def to_at(self, l, k2=0.0, **params):  # noqa: E741
+    def to_at(self, l, k2=0.0, expand_hamiltonian=0, **params):  # noqa: E741
+        _expanded_pass(params, expand_hamiltonian)
         return [elt.Sextupole(self.name, l, k2 / 2.0, **params)]
 
     @classmethod
     def from_at(cls, kwargs):
         el = super().from_at(kwargs)
         el.update(p_dict(["", "K1", "K2"], kwargs.pop("PolynomB", ())))
+        _export_integrator(el, kwargs, "StrMPole")
         return el
 
 
 # noinspection PyPep8Naming
 class KQUSE(_ElegantElement):
     @elegant_element
-    def to_at(self, l, k1=0.0, k2=0.0, **params):  # noqa: E741
+    def to_at(self, l, k1=0.0, k2=0.0, expand_hamiltonian=0, **params):  # noqa: E741
         poly_b = [0.0, k1, k2 / 2.0]
+        _expanded_pass(params, expand_hamiltonian)
         return [elt.Multipole(self.name, l, [], poly_b, **params)]
 
 
 # noinspection PyPep8Naming
 class KOCT(_ElegantElement):
     @elegant_element
-    def to_at(self, l, k3=0.0, **params):  # noqa: E741
+    def to_at(self, l, k3=0.0, expand_hamiltonian=0, **params):  # noqa: E741
+        _expanded_pass(params, expand_hamiltonian)
         return [elt.Octupole(self.name, l, k3 / 6.0, **params)]
 
     @classmethod
     def from_at(cls, kwargs):
         el = super().from_at(kwargs)
         el.update(p_dict(["", "", "", "K3"], kwargs.pop("PolynomB", ())))
+        _export_integrator(el, kwargs, "StrMPole")
         return el
 
 
@@ -195,7 +315,9 @@ class MULT(_ElegantElement):
     at2mad: ClassVar[dict[str, str]] = {"Length": "L", "Order": "ORDER", "Value": "KNL"}
 
     @elegant_element
-    def to_at(self, l=0, knl=0.0, order=1, **params):  # noqa: E741
+    def to_at(
+        self, l=0, knl=0.0, order=1, expand_hamiltonian=0, **params  # noqa: E741
+    ):
         poly_a = np.zeros(order + 1)
         poly_b = np.zeros(order + 1)
         if l == 0.0:
@@ -203,6 +325,7 @@ class MULT(_ElegantElement):
             return [elt.ThinMultipole(self.name, poly_a, poly_b, **params)]
         else:
             poly_b[order] = knl / factorial(order) / l
+            _expanded_pass(params, expand_hamiltonian)
             return [elt.Multipole(self.name, l, poly_a, poly_b, **params)]
 
 
@@ -226,14 +349,59 @@ class CSBEND(_ElegantElement):
         k2=0.0,
         k3=0.0,
         k4=0.0,
+        k5=0.0,
+        k6=0.0,
+        k7=0.0,
+        k8=0.0,
         hgap=None,
-        fint=0.0,
+        fint=0.5,
+        fint1=-1.0,
+        fint2=-1.0,
+        h1=0.0,
+        h2=0.0,
+        edge1_effects=1,
+        edge2_effects=1,
+        edge_order=1,
+        nonlinear=1,
+        expansion_order=0,
+        expand_hamiltonian=0,
         **params,
     ):
+        lindberg_integrals = [
+            k for k in params if k.startswith(("fringe1k", "fringe2k"))
+        ]
+        _ignored(
+            self.name,
+            *[k.upper() for k in lindberg_integrals if params.pop(k) != 0.0],
+            *(["EDGE_ORDER"] if edge_order > 1 else []),
+            *(["NONLINEAR=0"] if not nonlinear else []),
+            *(["EXPANSION_ORDER"] if expansion_order else []),
+        )
+        params["FringeBendEntrance"] = _edge_effects(self.name, edge1_effects)
+        params["FringeBendExit"] = _edge_effects(self.name, edge2_effects)
+        params.setdefault(
+            "PassMethod",
+            (
+                "BndMPoleSymplectic4Pass"
+                if expand_hamiltonian
+                else "ExactCurvilinearBendPass"
+            ),
+        )
         if hgap is not None:
-            params.update(FullGap=2.0 * hgap, FringeInt1=fint, FringeInt2=fint)
-        if k2 != 0.0 or k3 != 0.0 or k4 != 0.0:
-            params["PolynomB"] = [0.0, k1, k2 / 2.0, k3 / 6.0, k4 / 24.0]
+            params.update(
+                FullGap=2.0 * hgap,
+                FringeInt1=fint1 if fint1 >= 0.0 else fint,
+                FringeInt2=fint2 if fint2 >= 0.0 else fint,
+            )
+        if h1 != 0.0:
+            params["H1"] = h1
+        if h2 != 0.0:
+            params["H2"] = h2
+        strengths = [k2, k3, k4, k5, k6, k7, k8]
+        if any(strengths):
+            params["PolynomB"] = [0.0, k1] + [
+                k / factorial(n + 2) for n, k in enumerate(strengths)
+            ]
         return [
             elt.Dipole(
                 self.name,
@@ -249,7 +417,36 @@ class CSBEND(_ElegantElement):
     @classmethod
     def from_at(cls, kwargs):
         el = super().from_at(kwargs)
-        el.update(p_dict(["K0", "K1", "K2", "K3"], kwargs.pop("PolynomB", ())))
+        el.update(
+            p_dict(
+                ["K0", "K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8"],
+                kwargs.pop("PolynomB", ()),
+            )
+        )
+        for key, elegant_key in (
+            ("FringeBendEntrance", "EDGE1_EFFECTS"),
+            ("FringeBendExit", "EDGE2_EFFECTS"),
+        ):
+            fringe_bend = kwargs.pop(key, None)
+            if fringe_bend is not None:
+                if fringe_bend not in (0, 1, 5):
+                    warnings.warn(
+                        AtWarning(
+                            f"{el.name}: {key}={fringe_bend} exported as "
+                            f"{elegant_key}=1"
+                        ),
+                        stacklevel=2,
+                    )
+                el[elegant_key] = {0: 0, 5: 4}.get(fringe_bend, 1)
+        full_gap = kwargs.pop("FullGap", None)
+        if full_gap is not None:
+            el["HGAP"] = 0.5 * full_gap
+            el["FINT1"] = kwargs.pop("FringeInt1", 0.0)
+            el["FINT2"] = kwargs.pop("FringeInt2", 0.0)
+        for key in ("H1", "H2"):
+            if kwargs.get(key):
+                el[key] = kwargs.pop(key)
+        _export_integrator(el, kwargs, "BndMPole")
         return el
 
 
@@ -293,6 +490,29 @@ class HKICK(KICKER):
 
 # noinspection PyPep8Naming
 class VKICK(KICKER):
+    @elegant_element
+    def to_at(self, l=0.0, kick=0.0, **params):  # noqa: E741
+        return super().to_at(l=l, vkick=kick, **params)
+
+
+# noinspection PyPep8Naming
+class EKICKER(KICKER):
+    @elegant_element
+    def to_at(self, l=0.0, hkick=0.0, vkick=0.0, **params):  # noqa: E741
+        kicks = np.array([hkick, vkick], dtype=float)
+        params["PassMethod"] = "ExactCorrectorPass"
+        return [elt.Corrector(self.name, l, kicks, **params)]
+
+
+# noinspection PyPep8Naming
+class EHKICK(EKICKER):
+    @elegant_element
+    def to_at(self, l=0.0, kick=0.0, **params):  # noqa: E741
+        return super().to_at(l=l, hkick=kick, **params)
+
+
+# noinspection PyPep8Naming
+class EVKICK(EKICKER):
     @elegant_element
     def to_at(self, l=0.0, kick=0.0, **params):  # noqa: E741
         return super().to_at(l=l, vkick=kick, **params)
@@ -386,7 +606,7 @@ def ignore(kwargs):
 _elegant_env = {
     "DRIF": DRIF,
     "DRIFT": DRIF,
-    "EDRIFT": DRIF,
+    "EDRIFT": EDRIFT,
     "MARK": MARK,
     "KQUAD": KQUAD,
     "QUAD": KQUAD,
@@ -414,6 +634,9 @@ _elegant_env = {
     "HKICKER": HKICK,
     "VKICK": VKICK,
     "VKICKER": VKICK,
+    "EKICKER": EKICKER,
+    "EHKICK": EHKICK,
+    "EVKICK": EVKICK,
     "RFCA": RFCA,
     "RFCW": RFCA,
     "MONI": MONI,
@@ -610,11 +833,15 @@ _AT2EL = {
     elt.ThinMultipole: multipole,
     elt.Multipole: multipole,
     elt.RFCavity: RFCA.from_at,
-    elt.Drift: DRIF.from_at,
+    elt.Drift: lambda kwargs: (
+        EDRIFT if kwargs.get("PassMethod") == "ExactDriftPass" else DRIF
+    ).from_at(kwargs),
     elt.Bend: CSBEND.from_at,
     elt.Marker: MARK.from_at,
     elt.Monitor: MONI.from_at,
-    elt.Corrector: KICKER.from_at,
+    elt.Corrector: lambda kwargs: (
+        EKICKER if kwargs.get("PassMethod") == "ExactCorrectorPass" else KICKER
+    ).from_at(kwargs),
 }
 
 
