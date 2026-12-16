@@ -69,7 +69,8 @@ class WakeElement(Collective, Element):
             if table is None:
                 self.__dict__.pop(attrname, None)
             elif len(table) != self._nelem:
-                raise AtError(f"Wake component {wcomp.name} does not match srange")
+                msg = f"Wake component {wcomp.name} does not match srange"
+                raise AtError(msg)
             else:
                 setattr(self, attrname, table)
 

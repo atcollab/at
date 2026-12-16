@@ -112,7 +112,8 @@ def add_beamloading(
                 "Beam loading can only be assigned" + "to an RFCavity element"
             )
         if isinstance(cav, BeamLoadingElement):
-            raise TypeError(f"Beam loading already assigned to element {ref}")
+            msg = f"Beam loading already assigned to element {ref}"
+            raise TypeError(msg)
         new_elems.append(
             BeamLoadingElement.build_from_cav(cav, ring, qf, rs, be, **kwargs)
         )
@@ -574,7 +575,10 @@ class BeamLoadingElement(RFCavity, Collective):
             resonance_frequency = self.Frequency + self.detune
             psi = np.arctan(
                 self.Qfactor
-                * (resonance_frequency / self.Frequency - self.Frequency / resonance_frequency)
+                * (
+                    resonance_frequency / self.Frequency
+                    - self.Frequency / resonance_frequency
+                )
             )
         else:
             vgen = self.Voltage

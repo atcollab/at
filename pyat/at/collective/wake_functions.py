@@ -18,7 +18,8 @@ def convolve_wakefun(srange, w, sigs, gauss_sigma=10):
 
     ds = numpy.diff(srange)[-1]
     if not numpy.allclose(numpy.diff(srange), ds):
-        raise ValueError("srange must be uniformly spaced")
+        msg = "srange must be uniformly spaced"
+        raise ValueError(msg)
     s_gauss = numpy.arange(-gauss_sigma*sigs, gauss_sigma*sigs+1e-15, ds)
     gauss = _gauss(s_gauss)
 

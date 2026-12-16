@@ -69,11 +69,12 @@ def _get_bunch_config(lattice, unfoldbeam):
 def initialize_lpass(lattice: Iterable[Element], nturns: int,
                      kwargs) -> list[Element]:
     """Function to initialize keyword arguments for lattice tracking"""
-    periodicity = getattr(lattice, 'periodicity', 1)
+    periodicity = getattr(lattice, "periodicity", 1)
     if not isinstance(lattice, list):
         lattice = list(lattice)
     if periodicity != 1 and any(e.is_collective for e in lattice):
-        raise AtError('Tracking with collective effects requires periodicity=1')
+        msg = "Tracking with collective effects requires periodicity=1"
+        raise AtError(msg)
     unfoldbeam = kwargs.pop('unfold_beam', True)
     nbunch, bspos, bcurrents = _get_bunch_config(lattice, unfoldbeam)
     harmonic_number = getattr(lattice, 'harmonic_number', 1)
