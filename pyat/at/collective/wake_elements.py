@@ -42,7 +42,8 @@ class WakeElement(Collective, Element):
         Keyword Arguments:
             Nslice (int):       Number of slices per bunch. Default: 101
             Nturns (int):       Number of turn for the wake field. Default: 1
-            ZCuts:              Limits for fixed slicing, default is adaptive
+            ZCuts:              Limits [ct_min, ct_max] [m] for fixed slicing,
+              relative to the bucket centre. Default: adaptive slicing
             NormFact (Tuple[float,...]):    Normalization for the 3 planes,
               to account for beta function at the observation point for
               example. Default: (1,1,1)
@@ -194,7 +195,8 @@ class ResonatorElement(WakeElement):
         Keyword Arguments:
             Nslice (int):       Number of slices per bunch. Default: 101
             Nturns (int):       Number of turn for the wake field. Default: 1
-            ZCuts:              Limits for fixed slicing, default is adaptive
+            ZCuts:              Limits [ct_min, ct_max] [m] for fixed slicing,
+              relative to the bucket centre. Default: adaptive slicing
             NormFact (Tuple[float,...]):    Normalization for the 3 planes,
               to account for beta function at the observation point for
               example. Default: (1,1,1)
@@ -299,7 +301,8 @@ class LongResonatorElement(ResonatorElement):
             yokoya_factor:  Yokoya factor
             Nslice (int):       Number of slices per bunch. Default: 101
             Nturns (int):       Number of turn for the wake field. Default: 1
-            ZCuts:              Limits for fixed slicing, default is adaptive
+            ZCuts:              Limits [ct_min, ct_max] [m] for fixed slicing,
+              relative to the bucket centre. Default: adaptive slicing
             NormFact (Tuple[float,...]):    Normalization for the 3 planes,
               to account for beta function at the observation point for
               example. Default: (1,1,1)
@@ -347,7 +350,8 @@ class ResWallElement(WakeElement):
         Keyword Arguments:
             Nslice (int):       Number of slices per bunch. Default: 101
             Nturns (int):       Number of turn for the wake field. Default: 1
-            ZCuts:              Limits for fixed slicing, default is adaptive
+            ZCuts:              Limits [ct_min, ct_max] [m] for fixed slicing,
+              relative to the bucket centre. Default: adaptive slicing
             NormFact (Tuple[float,...]):    Normalization for the 3 planes,
               to account for beta function at the observation point for
               example. Default: (1,1,1)

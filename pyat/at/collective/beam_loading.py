@@ -71,10 +71,12 @@ def add_beamloading(
 
     Keyword Arguments:
         cavpts (Refpts):    refpts of the cavity. If None (default) apply
-                            to all cavity in the ring
+                            to all RFCavity elements of the ring that are
+                            not already beam loading elements
         Nslice (int):       Number of slices per bunch. Default: 101
         Nturns (int):       Number of turn for the wake field. Default: 1
-        ZCuts:              Limits for fixed slicing, default is adaptive
+        ZCuts:              Limits [ct_min, ct_max] [m] for fixed slicing,
+          relative to the bucket centre. Default: adaptive slicing
         NormFact (float):   Normalization factor
         copy:       If True, returns a shallow copy of ring with new
                     beam loading elements. Otherwise, modify ring in-place
@@ -238,7 +240,8 @@ class BeamLoadingElement(RFCavity, Collective):
         Keyword Arguments:
             Nslice (int):       Number of slices per bunch. Default: 101
             Nturns (int):       Number of turn for the wake field. Default: 1
-            ZCuts:              Limits for fixed slicing, default is adaptive
+            ZCuts:              Limits [ct_min, ct_max] [m] for fixed slicing,
+              relative to the bucket centre. Default: adaptive slicing
             NormFact (float):   Normalization factor
 
             SystemHarmonic (float): Used to compute the nominal rf frequency
@@ -789,7 +792,8 @@ class BeamLoadingElement(RFCavity, Collective):
         Keyword Arguments:
             Nslice (int):       Number of slices per bunch. Default: 101
             Nturns (int):       Number of turn for the wake field. Default: 1
-            ZCuts:              Limits for fixed slicing, default is adaptive
+            ZCuts:              Limits [ct_min, ct_max] [m] for fixed slicing,
+              relative to the bucket centre. Default: adaptive slicing
             NormFact (float):   Normalization factor
             cavitymode (CavityMode):  type of beam loaded cavity ACTIVE
                 (default) for a cavity with active compensation, or

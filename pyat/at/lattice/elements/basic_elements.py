@@ -163,7 +163,8 @@ class SliceMoments(Element):
 
         Keyword arguments:
             startturn:      Start turn of the acquisition (Default 0)
-            endturn:        End turn of the acquisition (Default 1)
+            endturn:        End turn of the acquisition (Default 1), clamped
+              to the number of tracked turns
 
         Default PassMethod: ``SliceMomentsPass``
         """

@@ -24,7 +24,7 @@ class Haissinski:
         m (int):        the number of points in the full
           distribution
         kmax:           the min and max of the range of the distribution.
-          See equation 27. In units of [:math:`\sigma_z0`]
+          See equation 27. In units of [:math:`\sigma_z0`]. Default: 8
         current:        bunch current.
         numIters (int): the number of iterations
         eps:            the convergence criteria.
