@@ -52,7 +52,11 @@ def disable_varelem(ring):
     if sum(refs) > 0:
         ring = set_value_refpts(ring, refs, 'PassMethod',
                                 'IdentityPass', copy=True)
-    return ring  
+        # Beam loading cavities keep their nominal RF kick
+        for elem in refpts_iterator(ring, refs):
+            if isinstance(elem, elements.RFCavity):
+                elem.PassMethod = 'RFCavityPass'
+    return ring
 
 
 def _get_bunch_config(lattice, unfoldbeam):
