@@ -190,14 +190,20 @@ static double complex vc_sample(double *vc_previous_real, double *vc_previous_im
 
 void Ig2Vg(double *generator_phasor_record_real, double *generator_phasor_record_imag,
            double *ig_phasor_real, double *ig_phasor_imag,
+           double *ig_mod_real, double *ig_mod_imag,
            double filling_time, double psi,
            double kloss, double T1, int ring_harmn, double *vgen_arr){
 
     double complex r = cexp(-T1 / filling_time * (1 - _Complex_I * tan(psi)));
     double complex vg = generator_phasor_record_real[ring_harmn-1] + _Complex_I * generator_phasor_record_imag[ring_harmn-1];
+    double complex ig;
     int idx;
     for(idx=0;idx<ring_harmn;idx++){
-        vg = r * vg + kloss * T1 * (ig_phasor_real[idx] + _Complex_I * ig_phasor_imag[idx]);
+        ig = ig_phasor_real[idx] + _Complex_I * ig_phasor_imag[idx];
+        /* modulation signal (as mbtrack2 ig_modulation_signal), NULL if none */
+        if(ig_mod_real)
+            ig += ig_mod_real[idx] + _Complex_I * ig_mod_imag[idx];
+        vg = r * vg + kloss * T1 * ig;
         generator_phasor_record_real[idx] = creal(vg);
         generator_phasor_record_imag[idx] = cimag(vg);
     }
@@ -369,6 +375,7 @@ void track_PIL(double *vc_previous_real, double *vc_previous_imag,
                double *IIRout, double *IIRcoef,
                int every,
                double psi, double rshunt,
+               double *ig_mod_real, double *ig_mod_imag,
                int open
                ){
     int index=0;
@@ -440,6 +447,7 @@ void track_PIL(double *vc_previous_real, double *vc_previous_imag,
     if(open==0){
         Ig2Vg(generator_phasor_record_real, generator_phasor_record_imag,
               ig_phasor_real, ig_phasor_imag,
+              ig_mod_real, ig_mod_imag,
               filling_time, psi,
               kloss, T1, ring_harmn, vgen_arr);
     }
@@ -460,6 +468,7 @@ void track_DFB(double *dfb_vc_record_real, double *dfb_vc_record_imag,
                double *vgen_arr, bool open, bool dfb_open,
                double dfb_phase_shift_relative,
                double *dfb_iircoef, double *dfb_iirout,
+               double *ig_mod_real, double *ig_mod_imag,
                int ring_harmn){
 
     int index=0;
@@ -539,6 +548,7 @@ void track_DFB(double *dfb_vc_record_real, double *dfb_vc_record_imag,
     if(open==0){
         Ig2Vg(generator_phasor_record_real, generator_phasor_record_imag,
               ig_phasor_record_real, ig_phasor_record_imag,
+              ig_mod_real, ig_mod_imag,
               filling_time, psi,
               kloss, T1, ring_harmn, vgen_arr);
     }

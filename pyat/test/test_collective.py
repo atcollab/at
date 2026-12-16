@@ -361,3 +361,39 @@ def test_vgen_bunch_buffer(hmba_lattice, fbmode):
         # the complex mean over buckets is the scalar Vgen of that turn
         g = vg[0, -1] * numpy.exp(1j * vg[1, -1])
         assert_close(numpy.abs(g.mean()), cav.Vgen_buffer[0][-1], rtol=1e-12)
+
+
+@pytest.mark.skipif(platform.startswith("win"), reason="beam loading not on Windows")
+@pytest.mark.parametrize("fbmode", (FeedbackMode.PROP_INTEGRAL, FeedbackMode.PI_DFB))
+def test_ig_modulation(hmba_lattice, fbmode):
+    """IgModulation: a zero signal changes nothing; a kick in one bucket on
+    the last turn enters the generator voltage from that bucket onwards."""
+    kw = {}
+    if fbmode == FeedbackMode.PI_DFB:
+        kw = {"DFB_Gain": 0.5, "DFB_PhaseShift": 1.0}
+    h, nt, kb = 32, 20, 5
+    mod = numpy.zeros((nt + 1, h), dtype=complex)
+    mod[nt, kb] = 1.0 + 0.5j  # row nt is used on turn nt only
+    ring0, rin0 = _bl_ring(hmba_lattice, fbmode, **kw)
+    ring1, rin1 = _bl_ring(hmba_lattice, fbmode, IgModulation=numpy.zeros(h), **kw)
+    ring2, rin2 = _bl_ring(hmba_lattice, fbmode, IgModulation=mod, **kw)
+    for ring, rin in ((ring0, rin0), (ring1, rin1), (ring2, rin2)):
+        ring.track(rin, nturns=nt + 1, refpts=None, in_place=True)
+    cav0, cav1, cav2 = (r.get_elements("*_BL")[0] for r in (ring0, ring1, ring2))
+    assert_close(cav2.IgModulation, mod, rtol=0, atol=0)
+    # zero modulation: bitwise identical
+    assert numpy.array_equal(rin1, rin0)
+    assert numpy.array_equal(
+        cav1._generator_phasor_record, cav0._generator_phasor_record
+    )
+    # last turn: buckets before kb unchanged, then kloss*T1*m decaying by a
+    # constant factor per bucket (cavity response)
+    g0 = cav0._generator_phasor_record @ [1, 1j]
+    g2 = cav2._generator_phasor_record @ [1, 1j]
+    assert numpy.array_equal(g2[:kb], g0[:kb])
+    d = g2[kb:] - g0[kb:]
+    # d is ~1e-7 of the generator voltage: rounding limits the precision
+    k = d[0] / mod[nt, kb]  # kloss*T1: real and positive
+    assert k.real > 0 and abs(k.imag) < 1e-6 * k.real
+    ratio = d[1:] / d[:-1]  # cavity decay factor per bucket
+    assert_close(ratio, ratio[0], rtol=1e-6)

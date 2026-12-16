@@ -345,6 +345,12 @@ class BeamLoadingElement(RFCavity, Collective):
                 peak generator power (see Pgen_peak). The filter adds phase
                 lag, so the stable DFB_PhaseShift may change. Applied when
                 the DFB is initialised.
+            IgModulation (complex array): Modulation signal [A] added to the
+                generator current of each bucket (as mbtrack2
+                ig_modulation_signal), for PROP_INTEGRAL and PI_DFB. Shape
+                (h,) for a constant signal, or (n, h): row turn % n is added
+                on each turn. Same phasor frame as the generator current.
+                No effect with OpenLoop. Default None.
         Returns:
             bl_elem (Element): beam loading element
         """
@@ -434,6 +440,7 @@ class BeamLoadingElement(RFCavity, Collective):
             kwargs.pop("DFB_Every", self._every),
             kwargs.pop("DFB_SampleNum", self._samplenum),
         )
+        self.IgModulation = kwargs.pop("IgModulation", None)
         ####################################
         ### Next we perform all the checks #
         ####################################
@@ -782,6 +789,35 @@ class BeamLoadingElement(RFCavity, Collective):
         return self.Vgen[2] - self.DFB_PhaseShift
 
     @property
+    def IgModulation(self):
+        """Modulation signal added to the generator current [A], shape (n, h).
+
+        Row turn % n is added to the generator current of each bucket on
+        that turn, for PROP_INTEGRAL and PI_DFB. None if not set. It only
+        drives the generator voltage: it is not included in _ig_phasor,
+        _ig_phasor_record, FFconst or Pgen_*.
+        """
+        mod = getattr(self, "_ig_modulation", None)
+        if mod is None:
+            return None
+        h = self.ring_harmonic_number
+        return (mod[:h] + 1j * mod[h:]).T
+
+    @IgModulation.setter
+    def IgModulation(self, value):
+        if value is None:
+            if hasattr(self, "_ig_modulation"):
+                del self._ig_modulation
+            return
+        h = self.ring_harmonic_number
+        mod = np.atleast_2d(np.asarray(value, dtype=complex))
+        if mod.ndim != 2 or mod.shape[1] != h:
+            error_string = f"IgModulation must have shape ({h},) or (n, {h})"
+            raise AtError(error_string)
+        # (2h, n): column t = [Re, Im] of turn t, read by the C code
+        self._ig_modulation = np.asfortranarray(np.vstack((mod.real.T, mod.imag.T)))
+
+    @property
     def DFB_psi(self) -> float | None:
         """
         Return detuning angle value with Direct RF feedback in [rad].
@@ -961,6 +997,7 @@ class BeamLoadingElement(RFCavity, Collective):
         the generator current driving bucket k, including the DFB current.
         For PROP, OpenLoop, or before the PI loop is initialised, the
         scalar generator voltage Vgen is used for all buckets.
+        The modulation signal (IgModulation) is not included.
         """
         if self._cavitymode != 1:
             return np.zeros(self.ring_harmonic_number)
@@ -974,7 +1011,7 @@ class BeamLoadingElement(RFCavity, Collective):
 
     @property
     def Pgen_mean(self):
-        """Generator forward power averaged over the last turn [W]. """
+        """Generator forward power averaged over the last turn [W]."""
         return np.mean(self.Pgen_bunch)
 
     @property

@@ -61,7 +61,8 @@ struct elem
   int dfb_delay, dfb_samplenum, dfb_every, dfb_recordsize;
   double *dfb_init;
   double dfb_cutoff; double *dfb_iircoef; double *dfb_iirout;
-  }; 
+  double *ig_modulation; int ig_modulation_nturns;
+  };
 
 
 void write_buffer(double *data, double *buffer, int datasize, int buffersize){
@@ -226,8 +227,15 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
     double dfb_cutoff = Elem->dfb_cutoff;
     double *dfb_iircoef = Elem->dfb_iircoef;
     double *dfb_iirout = Elem->dfb_iirout;
-        
-    // End of loading element attributes.    
+
+    /* generator current modulation: column nturn % n of the (2h, n) table */
+    double *ig_mod_real = NULL, *ig_mod_imag = NULL;
+    if(Elem->ig_modulation){
+        ig_mod_real = Elem->ig_modulation + 2*ring_harmn*(nturn % Elem->ig_modulation_nturns);
+        ig_mod_imag = ig_mod_real + ring_harmn;
+    }
+
+    // End of loading element attributes.
             
     double vbeam_set[] = {vbeam[0], vbeam[1]}; 
     double vcav_meas[] = {0.0, 0.0, 0.0};
@@ -410,8 +418,9 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                           IIRout, IIRcoef,
                           every,
                           psi, rshunt,
+                          ig_mod_real, ig_mod_imag,
                           pil_open
-                          );    
+                          );
                           
                 if(fbmode==3){
                     track_DFB(dfb_vc_record_real, dfb_vc_record_imag,
@@ -428,6 +437,7 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                               vgen_arr, open, dfb_open,
                               dfb_phase_shift_relative,
                               dfb_iircoef, dfb_iirout,
+                              ig_mod_real, ig_mod_imag,
                               ring_harmn);
                 }
             }
@@ -504,6 +514,8 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         double *dfb_vc_record;
         long dfb_delay, dfb_samplenum, dfb_every, dfb_recordsize;
         double *dfb_ig_phasor;
+        double *ig_modulation;
+        int mod_m, mod_n;
         /*attributes for RF cavity*/
         Length=atGetDouble(ElemData,"Length"); check_error();
         Frequency=atGetDouble(ElemData,"Frequency"); check_error();
@@ -564,6 +576,10 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         dfb_cutoff=atGetOptionalDouble(ElemData,"DFB_IIRCutoff",0.0); check_error();
         dfb_iircoef=atGetOptionalDoubleArray(ElemData,"_DFB_IIRcoef"); check_error();
         dfb_iirout=atGetOptionalDoubleArray(ElemData,"_DFB_IIRout"); check_error();
+        ig_modulation=atGetOptionalDoubleArraySz(ElemData,"_ig_modulation",&mod_m,&mod_n); check_error();
+        if(ig_modulation && mod_m!=2*Param->harmonic_number){
+            atError("_ig_modulation must have 2*harmonic_number rows."); check_error();
+        }
 
                 
         ig_phasor=atGetOptionalDoubleArray(ElemData,"_ig_phasor"); check_error();
@@ -670,6 +686,8 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->dfb_recordsize=dfb_recordsize;
         Elem->dfb_samplenum=dfb_samplenum;
         Elem->dfb_ig_phasor=dfb_ig_phasor;
+        Elem->ig_modulation=ig_modulation;
+        Elem->ig_modulation_nturns=(mod_n>0) ? mod_n : 1;
     }
     energy = atEnergy(Param->energy, Elem->Energy); check_error();
 
@@ -749,7 +767,9 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       double *dfb_vc_record;
       long dfb_delay, dfb_samplenum, dfb_recordsize, dfb_every;
       double *dfb_ig_phasor;
-      
+      double *ig_modulation;
+      int mod_m, mod_n;
+
       /*attributes for RF cavity*/
       Length=atGetDouble(ElemData,"Length"); check_error();
       Frequency=atGetDouble(ElemData,"Frequency"); check_error();
@@ -819,6 +839,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       dfb_iircoef=atGetOptionalDoubleArray(ElemData,"_DFB_IIRcoef"); check_error();
       dfb_iirout=atGetOptionalDoubleArray(ElemData,"_DFB_IIRout"); check_error();
       dfb_ig_phasor=atGetOptionalDoubleArray(ElemData,"_DFB_ig_phasor"); check_error();
+      ig_modulation=atGetOptionalDoubleArraySz(ElemData,"_ig_modulation",&mod_m,&mod_n); check_error();
       dfb_gain=atGetOptionalDouble(ElemData,"DFB_Gain",0.0); check_error();
       dfb_phaseshift=atGetOptionalDouble(ElemData,"DFB_PhaseShift",0.0); check_error();
       
@@ -907,6 +928,8 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       Elem->dfb_recordsize=dfb_recordsize;
       Elem->dfb_samplenum=dfb_samplenum;
       Elem->dfb_ig_phasor=dfb_ig_phasor;
+      Elem->ig_modulation=ig_modulation;
+      Elem->ig_modulation_nturns=(mod_n>0) ? mod_n : 1;
       Elem->dfb_gain=dfb_gain;
       Elem->dfb_phaseshift=dfb_phaseshift;
       
@@ -957,7 +980,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
                                 
       if(nlhs>1) /* optional fields */
       {
-          plhs[1] = mxCreateCellMatrix(41,1);
+          plhs[1] = mxCreateCellMatrix(42,1);
           mxSetCell(plhs[1],0,mxCreateString("TimeLag"));
           mxSetCell(plhs[1],1,mxCreateString("ZCuts"));
           mxSetCell(plhs[1],2,mxCreateString("TunerOffset"));
@@ -999,6 +1022,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
           mxSetCell(plhs[1],38,mxCreateString("_DFB_IIRcoef"));
           mxSetCell(plhs[1],39,mxCreateString("_DFB_IIRout"));
           mxSetCell(plhs[1],40,mxCreateString("_vgen_bunch_buffer"));
+          mxSetCell(plhs[1],41,mxCreateString("_ig_modulation"));
       }
   }
   else
