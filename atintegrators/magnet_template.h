@@ -18,6 +18,12 @@
 #define FIX_LENGTH(length)
 #endif
 
+#ifndef KICK_A
+#define KICK_A A
+#define KICK_B B
+#define KICK_ORDER max_order
+#endif
+
 struct elem
 {
     double Length;
@@ -49,10 +55,16 @@ struct elem
     double X0ref;
     double RefDZ;
 #endif /*STRAIGHT_DIPOLE*/
-#ifdef E2_DIPOLE
+#ifdef DIPOLE_EDGES
+    double FullGap;
     double H1;
     double H2;
-#endif /*E2_DIPOLE*/
+#endif /*DIPOLE_EDGES*/
+#ifdef CURVILINEAR
+    int ExpansionOrder;
+    double FieldX[CURVILINEAR_SIZE];
+    double FieldY[CURVILINEAR_SIZE];
+#endif /*CURVILINEAR*/
 };
 
 static int default_nb_kicks(double l, double h, double *polya, double *polyb)
@@ -78,9 +90,15 @@ static void magnet(double *r, double le, double bending_angle,
     double x0ref,
     double refdz,
 #endif
-#if defined(E2_DIPOLE)
+#if defined(DIPOLE_EDGES)
+    double full_gap,
     double h1,
     double h2,
+#endif
+#if defined(CURVILINEAR)
+    const double *field_x,
+    const double *field_y,
+    int expansion_order,
 #endif
 #if defined(RADIATION)
     double gamma0,
@@ -173,7 +191,7 @@ static void magnet(double *r, double le, double bending_angle,
             if ((nb == PARTICLE_BLOCK) || ((c == cend-1) && (nb > 0))) {
 
                 /* Integrator */
-                INTEGRATOR(rt, nb, num_int_steps, SL, irho, A, B, max_order, rad_const, diff_const, bdiff);
+                INTEGRATOR(rt, nb, num_int_steps, SL, irho, KICK_A, KICK_B, KICK_ORDER, rad_const, diff_const, bdiff);
 
                 for (int ib = 0; ib < nb; ib++) {
                     double *r6 = r + 6*idx[ib];
@@ -259,6 +277,9 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->MaxOrder=MaxOrder;
         Elem->NumIntSteps=NumIntSteps;
         MAGNET_ITEMS
+        #ifdef CURVILINEAR
+        curvilinear_field(Elem->FieldX, Elem->FieldY, &Elem->ExpansionOrder, Elem->BendingAngle/Length, PolynomA, PolynomB, MaxOrder);
+        #endif
         /*optional fields*/
         Elem->Energy=Energy;
         Elem->Scaling=Scaling;
@@ -299,10 +320,16 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
                 Elem->X0ref,
                 Elem->RefDZ,
 #endif /* STRAIGHT_DIPOLE */
-#if defined(E2_DIPOLE)
+#if defined(DIPOLE_EDGES)
+                Elem->FullGap,
                 Elem->H1,
                 Elem->H2,
-#endif /* E2_DIPOLE */
+#endif /* DIPOLE_EDGES */
+#if defined(CURVILINEAR)
+                Elem->FieldX,
+                Elem->FieldY,
+                Elem->ExpansionOrder,
+#endif /* CURVILINEAR */
 #if defined(RADIATION)
                 gamma0,
                 invbetagamma2,
@@ -360,6 +387,11 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         double *RApertures=atGetOptionalDoubleArray(ElemData,"RApertures"); check_error();
         CHECK_NSTEPS
         MAGNET_MEX_ITEMS
+        #ifdef CURVILINEAR
+        double FieldX[CURVILINEAR_SIZE], FieldY[CURVILINEAR_SIZE];
+        int ExpansionOrder;
+        curvilinear_field(FieldX, FieldY, &ExpansionOrder, BendingAngle/Length, PolynomA, PolynomB, MaxOrder);
+        #endif
 
         /* ALLOCATE memory for the output array of the same size as the input  */
         plhs[0] = mxDuplicateArray(prhs[1]);
@@ -388,9 +420,15 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
             X0ref,
             RefDZ,
         #endif
-        #if defined(E2_DIPOLE)
+        #if defined(DIPOLE_EDGES)
+            FullGap,
             H1,
             H2,
+        #endif
+        #if defined(CURVILINEAR)
+            FieldX,
+            FieldY,
+            ExpansionOrder,
         #endif
         #if defined(RADIATION)
             gamma0,

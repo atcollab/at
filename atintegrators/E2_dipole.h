@@ -1,5 +1,6 @@
 #ifndef E2_DIPOLE
 #define E2_DIPOLE
+#define DIPOLE_EDGES
 #include <math.h>
 #include "bendfringe.h"
 #include "multipolefringe.h"
@@ -77,6 +78,10 @@ static void edge_fringe2B(double* r, double h, double edge_angle, double gK, dou
             bend_wedge(r6, irho, -entrance_angle, bdiff); \
         } \
     } \
+    else if (FringeBendEntrance == 5) { \
+        bend_fringe_lindberg(r6, irho, entrance_angle, full_gap, gK_entrance / full_gap, h1, -1.0, bdiff); \
+        multipole_fringe(r6, FringeQuadEntrance, B1, A, B, max_order, fringeIntM0, fringeIntP0, 1.0); \
+    } \
     else { \
         edge_fringe2A(r6, irho, entrance_angle, gK_entrance, h1, B1); \
         multipole_fringe(r6, FringeQuadEntrance, B1, A, B, max_order, fringeIntM0, fringeIntP0, 1.0); \
@@ -93,6 +98,10 @@ static void edge_fringe2B(double* r, double h, double edge_angle, double gK, dou
         bend_fringe(r6, -irho, gK_exit); \
         Yrot(r6, exit_angle, bdiff); \
     } \
+    else if (FringeBendExit == 5) { \
+        multipole_fringe(r6, FringeQuadExit, B1, A, B, max_order, fringeIntM0, fringeIntP0, -1.0); \
+        bend_fringe_lindberg(r6, irho, exit_angle, full_gap, gK_exit / full_gap, h2, 1.0, bdiff); \
+    } \
     else { \
         multipole_fringe(r6, FringeQuadExit, B1, A, B, max_order, fringeIntM0, fringeIntP0, -1.0); \
         edge_fringe2B(r6, irho, exit_angle, gK_exit, h2, B1); \
@@ -108,7 +117,8 @@ static void edge_fringe2B(double* r, double h, double edge_angle, double gK, dou
     double FringeInt1=atGetOptionalDouble(ElemData,"FringeInt1",0.0); check_error(); \
     double FringeInt2=atGetOptionalDouble(ElemData,"FringeInt2",0.0); check_error(); \
     double H1=atGetOptionalDouble(ElemData,"H1",0.0); check_error(); \
-    double H2=atGetOptionalDouble(ElemData,"H2",0.0); check_error();
+    double H2=atGetOptionalDouble(ElemData,"H2",0.0); check_error(); \
+    CHECK_LINDBERG_GAP
 
 #define MAGNET_ITEMS \
     Elem->BendingAngle=BendingAngle; \
@@ -118,6 +128,7 @@ static void edge_fringe2B(double* r, double h, double edge_angle, double gK, dou
     Elem->FringeBendExit=FringeBendExit; \
     Elem->gK_entrance=FullGap*FringeInt1; \
     Elem->gK_exit=FullGap*FringeInt2; \
+    Elem->FullGap = FullGap; \
     Elem->H1 = H1; \
     Elem->H2 = H2;
 
