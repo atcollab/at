@@ -27,7 +27,7 @@ import sys
 import copy
 import math
 
-from typing import TYPE_CHECKING, Any, SupportsIndex
+from typing import TYPE_CHECKING, Any, SupportsIndex, overload
 from collections.abc import Callable, Iterable, Generator
 import warnings
 import contextlib
@@ -90,7 +90,7 @@ np.seterr(divide="ignore", invalid="ignore")
 
 
 # noinspection PyAttributeOutsideInit
-class Lattice(list):
+class Lattice(list[Element]):
     """Lattice object.
 
     An AT lattice is a sequence of AT elements. In addition to :py:class:`list`
@@ -377,6 +377,12 @@ class Lattice(list):
             self.set_fillpattern(getattr(self, "_fillpattern", 1))
         except ValueError:
             self.set_fillpattern()
+
+    @overload
+    def __getitem__(self, key: SupportsIndex) -> Element: ...
+
+    @overload
+    def __getitem__(self, key: slice | Refpts) -> Lattice: ...
 
     def __getitem__(self, key):
         try:  # Integer
