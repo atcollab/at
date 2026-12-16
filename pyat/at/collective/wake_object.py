@@ -65,7 +65,7 @@ class Wake(object):
     def __init__(self, srange):
         assert len(srange) == len(numpy.unique(srange)), \
             "srange must contain unique values"            
-        self._srange = srange
+        self._srange = numpy.sort(srange)
         self.components = {WakeComponent.DX: None,
                            WakeComponent.DY: None,
                            WakeComponent.QX: None,
@@ -139,13 +139,22 @@ class Wake(object):
             self.components[wcomp] += w
 
     def _resample(self, s, w):
-        if self._srange[0] < s[0] or self._srange[-1] < s[-1]:
+        if self._srange[0] < s[0] or self._srange[-1] > s[-1]:
             warnings.warn(AtWarning('Input wake is smaller '
                                     'than desired Wake() range. '
                                     'Filling with zeros.\n'))
         fint = interp1d(s, w, bounds_error=False, fill_value=0)
         wint = fint(self._srange)
         return wint
+
+    def _extend_srange(self, points):
+        """Add points to srange and resample the existing components."""
+        srange = numpy.unique(numpy.concatenate((points, self._srange)))
+        for wcomp, w in self.components.items():
+            if w is not None:
+                fint = interp1d(self._srange, w, bounds_error=False, fill_value=0)
+                self.components[wcomp] = fint(srange)
+        self._srange = srange
 
     def _readwakefile(self, filename, scol=0, wcol=1, sfact=1, wfact=1,
                       delimiter=None, skiprows=0):
@@ -167,9 +176,7 @@ class Wake(object):
 
         # It is needed to have a point at 0 and 1e-24 to sample properly
         # the discontinuity in the longitudinal plane
-
-        self._srange = numpy.unique(numpy.concatenate(([0.0, 1e-24],
-                                                        self._srange)))
+        self._extend_srange([0.0, 1e-24])
 
         if wcomp is WakeComponent.Z:
             return long_resonator_wf(self._srange, frequency,
@@ -190,11 +197,7 @@ class Wake(object):
                             wake function. Please correct.
                             """)
 
-        # It is needed to have a point at 0 and 1e-24 to sample properly
-        # the discontinuity in the longitudinal plane (if combining with
-        # longres)
-        self._srange = numpy.unique(numpy.concatenate(([0.0, 1e-24],
-                                                       self._srange)))
+        self._extend_srange([0.0])
 
         if wcomp is WakeComponent.Z:
             raise AtError('Resitive wall not available '

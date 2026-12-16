@@ -3,8 +3,7 @@ from __future__ import annotations
 import numpy
 
 from .wake_object import Wake, WakeComponent
-from ..constants import clight
-from ..lattice import Lattice, Element, Collective
+from ..lattice import Lattice, Element, Collective, AtError
 
 # noinspection PyProtectedMember
 from ..lattice.elements.conversions import _array
@@ -21,7 +20,6 @@ class WakeElement(Collective, Element):
         _nslice=int,
         _nturns=int,
         _nelem=int,
-        _wakeFact=float,
         NormFact=lambda v: _array(v, (3,)),
         ZCuts=lambda v: _array(v),
         _wakeDX=lambda v: _array(v),
@@ -53,11 +51,6 @@ class WakeElement(Collective, Element):
         """
         kwargs.setdefault("PassMethod", self.default_pass[True])
         zcuts = kwargs.pop("ZCuts", None)
-        self._wakefact = (
-            -abs(ring.particle.charge)
-            * ring.circumference
-            / (clight * ring.energy * ring.beta**3)
-        )
         self._nslice = kwargs.pop("Nslice", 101)
         self._nturns = kwargs.pop("Nturns", 1)
         self._turnhistory = None  # Defined here to avoid warning
@@ -71,20 +64,14 @@ class WakeElement(Collective, Element):
     def _build(self, wake):
         self._wakeT = wake.srange
         self._nelem = len(self._wakeT)
-        if wake.Z is not None:
-            self._wakeZ = wake.Z
-        if wake.DX is not None:
-            self._wakeDX = wake.DX
-        if wake.DY is not None:
-            self._wakeDY = wake.DY
-        if wake.QX is not None:
-            self._wakeQX = wake.QX
-        if wake.QY is not None:
-            self._wakeQY = wake.QY
-        if wake.CX is not None:
-            self._wakeCX = wake.CX
-        if wake.CY is not None:
-            self._wakeCY = wake.CY
+        for wcomp, table in wake.components.items():
+            attrname = f"_wake{wcomp.name}"
+            if table is None:
+                self.__dict__.pop(attrname, None)
+            elif len(table) != self._nelem:
+                raise AtError(f"Wake component {wcomp.name} does not match srange")
+            else:
+                setattr(self, attrname, table)
 
     def rebuild_wake(self, wake):
         self._build(wake)
@@ -96,9 +83,11 @@ class WakeElement(Collective, Element):
         self._turnhistory = numpy.zeros((tl, 4), order="F")
 
     def set_normfactxy(self, ring):
-        l0, _, _ = ring.get_optics()
-        self.NormFact[0] = 1 / l0["beta"][0]
-        self.NormFact[1] = 1 / l0["beta"][1]
+        """Set the transverse NormFact to 1/beta at the element location."""
+        refpts = [i for i, elem in enumerate(ring) if elem is self]
+        _, _, elemdata = ring.get_optics(refpts=refpts)
+        self.NormFact[0] = 1 / elemdata.beta[0, 0]
+        self.NormFact[1] = 1 / elemdata.beta[0, 1]
 
     @property
     def WakeT(self):
