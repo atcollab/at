@@ -146,7 +146,7 @@ class Lattice(list[Element]):
         # attaching new methods to Lattice.
 
         # at.lattice
-        from .utils import (
+        from .utils import (  # noqa: PLC0415
             get_uint32_index,
             get_bool_index,
             get_elements,
@@ -154,11 +154,11 @@ class Lattice(list[Element]):
             get_value_refpts,
             set_value_refpts,
         )
-        from .utils import _refcount as refcount
-        from .utils import refpts_iterator as select
-        from .geometry import get_geometry
-        from .transformation import set_rotation, set_tilt, set_shift
-        from .cavity_access import (
+        from .utils import _refcount as refcount  # noqa: PLC0415
+        from .utils import refpts_iterator as select  # noqa: PLC0415
+        from .geometry import get_geometry  # noqa: PLC0415
+        from .transformation import set_rotation, set_tilt, set_shift  # noqa: PLC0415
+        from .cavity_access import (  # noqa: PLC0415
             get_rf_voltage,
             get_rf_frequency,
             get_rf_timelag,
@@ -179,20 +179,20 @@ class Lattice(list[Element]):
         def rf_frequency(self, value: float | Frf) -> None: ...
 
         # at.latticetools
-        from ..latticetools.matching import ring_match as match
+        from ..latticetools.matching import ring_match as match  # noqa: PLC0415
 
         # at.load
-        from ..load.allfiles import save_lattice as save
-        from ..load.xtcompat import line_from_lattice as to_xtrack
+        from ..load.allfiles import save_lattice as save  # noqa: PLC0415
+        from ..load.xtcompat import line_from_lattice as to_xtrack  # noqa: PLC0415
 
         load = staticmethod(load_lattice)
         from_xtrack = staticmethod(lattice_from_line)
 
         # at.tracking
-        from ..tracking.track import lattice_track as track
+        from ..tracking.track import lattice_track as track  # noqa: PLC0415
 
         # at.physics
-        from ..physics.linear import (
+        from ..physics.linear import (  # noqa: PLC0415
             linopt,
             linopt2,
             linopt4,
@@ -202,26 +202,26 @@ class Lattice(list[Element]):
             get_tune,
             get_chrom,
         )
-        from ..physics.matrix import find_m44, find_m66
-        from ..physics.orbit import (
+        from ..physics.matrix import find_m44, find_m66  # noqa: PLC0415
+        from ..physics.orbit import (  # noqa: PLC0415
             find_sync_orbit,
             find_orbit,
             find_orbit4,
             find_orbit6,
         )
-        from ..physics.radiation import (
+        from ..physics.radiation import (  # noqa: PLC0415
             ohmi_envelope,
             get_radiation_integrals,
             tapering,
         )
-        from ..physics.rdt import get_rdts
-        from ..physics.revolution import (
+        from ..physics.rdt import get_rdts  # noqa: PLC0415
+        from ..physics.revolution import (  # noqa: PLC0415
             get_mcf,
             get_slip_factor,
             get_revolution_frequency,
         )
-        from ..physics.energy_loss import get_energy_loss, set_cavity_phase
-        from ..physics.ring_parameters import (
+        from ..physics.energy_loss import get_energy_loss, set_cavity_phase  # noqa: PLC0415
+        from ..physics.ring_parameters import (  # noqa: PLC0415
             radiation_parameters,
             envelope_parameters,
         )
@@ -231,13 +231,13 @@ class Lattice(list[Element]):
         energy_loss: float  #: Energy loss per turn [eV]
 
         # at.acceptance
-        from ..acceptance.acceptance import (
+        from ..acceptance.acceptance import (  # noqa: PLC0415
             get_acceptance,
             get_horizontal_acceptance,
             get_vertical_acceptance,
             get_momentum_acceptance,
         )
-        from ..acceptance.touschek import (
+        from ..acceptance.touschek import (  # noqa: PLC0415
             get_bunch_length_espread,
             get_lifetime,
             get_scattering_rate,
@@ -245,8 +245,8 @@ class Lattice(list[Element]):
         )
 
         # at.plot
-        from ..plot.specific import plot_beta, plot_trajectory
-        from ..plot.standalone import (
+        from ..plot.specific import plot_beta, plot_trajectory  # noqa: PLC0415
+        from ..plot.standalone import (  # noqa: PLC0415
             plot_acceptance,
             plot_geometry,
             plot_RF_bucket_hamiltonian,

@@ -126,7 +126,7 @@ class Element:
         # attaching new methods to Element.
 
         # at.lattice.transformation
-        from ..transformation import transform_elem as transform
+        from ..transformation import transform_elem as transform  # noqa: PLC0415
 
         ReferencePoint: _ReferencePoint  #: Reference point for the transformations
         dx: float  #: Horizontal translation of the element [m]
@@ -138,10 +138,10 @@ class Element:
         tilt_frame: float  #: Tilt of the reference frame [rd]
 
         # at.tracking
-        from ...tracking.track import element_track as track
+        from ...tracking.track import element_track as track  # noqa: PLC0415
 
         # at.load
-        from ...load.xtcompat import element_to_xtrack as to_xtrack
+        from ...load.xtcompat import element_to_xtrack as to_xtrack  # noqa: PLC0415
 
         from_xtrack = staticmethod(element_from_xtrack)
 
