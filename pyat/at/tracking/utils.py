@@ -66,17 +66,6 @@ def disable_varelem(ring):
     return ring
 
 
-def _get_bunch_config(lattice, unfoldbeam):
-    """Function to get the bunch configuration."""
-    nbunch = getattr(lattice, "nbunch", 1)
-    bunch_currents = getattr(lattice, "bunch_currents", np.zeros(1))
-    if unfoldbeam:
-        bunch_spos = getattr(lattice, "bunch_spos", np.zeros(1))
-    else:
-        bunch_spos = np.zeros(len(bunch_currents))
-    return nbunch, bunch_spos, bunch_currents
-
-
 def initialize_lpass(lattice: Iterable[Element], nturns: int, kwargs) -> list[Element]:
     """Function to initialize keyword arguments for lattice tracking."""
     if not isinstance(lattice, list):
@@ -85,16 +74,9 @@ def initialize_lpass(lattice: Iterable[Element], nturns: int, kwargs) -> list[El
     if periodicity != 1 and any(e.is_collective for e in lattice):
         msg = "Tracking with collective effects requires periodicity=1"
         raise AtError(msg)
-    unfoldbeam = kwargs.pop("unfold_beam", True)
-    nbunch, bspos, bcurrents = _get_bunch_config(lattice, unfoldbeam)
-    harmonic_number = getattr(lattice, "harmonic_number", 1)
-    fillpattern = getattr(lattice, "fillpattern", np.zeros(harmonic_number))
-    kwargs.update(
-        bunch_currents=bcurrents,
-        bunch_spos=bspos,
-        harmonic_number=harmonic_number,
-        fillpattern=fillpattern,
-    )
+    nbunch = getattr(lattice, "nbunch", 1)
+    if not kwargs.pop("unfold_beam", True):
+        kwargs["bunch_spos"] = np.zeros(len(nbunch))
     no_bm = _set_beam_monitors(lattice, nbunch, nturns)
     kwargs["keep_lattice"] = kwargs.get("keep_lattice", False) and no_bm
     return lattice
