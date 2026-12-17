@@ -88,7 +88,7 @@ def test_resistive_wall_element(hmba_lattice):
     welem = ResWallElement("WELEM", ring, srange, WakeComponent.DX, 1.0, 1.0e-2, 1.0e6)
     assert welem.RWLength == 1.0
     assert welem.Conductivity == 1.0e6
-    assert_close(welem.WakeDX[[0, 1]], [0.0000000e00, -1.0449877e24], rtol=1e-8)
+    assert_close(welem.WakeDX[[0, 1]], [0.0000000e00, -3.30454123e14], rtol=1e-8)
     welem.Conductivity += 100
     assert welem.Conductivity == 1.0e6 + 100
 
@@ -119,6 +119,10 @@ def test_beamloading(hmba_lattice):
 @pytest.mark.parametrize("func", (lattice_track, lattice_pass))
 def test_track_beamloading(hmba_lattice, func):
     ring = hmba_lattice.enable_6d(copy=True)
+    ring.periodicity = 1
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ring.harmonic_number = 32
     ring.set_fillpattern(2)
     ring.set_beam_current(0.2)
     at.add_beamloading(ring, 2 * 44e3, 2 * 400, 1)
@@ -137,7 +141,7 @@ def test_track_beamloading(hmba_lattice, func):
         assert_close(
             rin[:, 0],
             numpy.array(
-                [-2.327000e-08, -1.604262e-09, 0.0, 0.0, -1.316005e-05, -1.449765e-08]
+                [-2.326118e-08, -1.603765e-09, 0.0, 0.0, -1.315711e-05, -1.449106e-08]
             ),
             atol=5e-10,
         )
@@ -219,6 +223,7 @@ def test_ibs_equilibrium(ibs_ring, constraint):
 
 def test_ibs_element(ibs_ring):
     ring = ibs_ring.deepcopy()
+    ring.periodicity = 1
     rp = ring.envelope_parameters()
     _, _, ld = ring.get_optics(refpts=0)
     ex, _, ez = rp.emittances

@@ -67,6 +67,9 @@ static double *elemlength_list = NULL;
 static track_function *integrator_list = NULL;
 static PyObject **pyintegrator_list = NULL;
 static PyObject **kwargs_list = NULL;
+static double default_bunch_spos[1] = {0.0};
+static double default_bunch_currents[1] = {0.0};
+static double default_fillpattern[1] = {1.0};
 static char integrator_path[300];
 static PyObject *particle_type;
 static PyObject *element_type;
@@ -317,13 +320,13 @@ void set_current_fillpattern(PyArrayObject *bspos, PyArrayObject *bcurrents,
         param->nbunch = PyArray_SIZE(bspos);
         param->bunch_spos = PyArray_DATA(bspos);
         param->bunch_currents = PyArray_DATA(bcurrents);
-        param->fillpattern = PyArray_DATA(fillpattern); 
+        param->fillpattern = fillpattern ? PyArray_DATA(fillpattern) : default_fillpattern;
     }else{
         param->beam_current=0.0;
         param->nbunch=1;
-        param->bunch_spos = (double[1]){0.0};
-        param->bunch_currents = (double[1]){0.0};
-        param->fillpattern = (double[1]){1.0};
+        param->bunch_spos = default_bunch_spos;
+        param->bunch_currents = default_bunch_currents;
+        param->fillpattern = default_fillpattern;
     }
 }
 
@@ -379,10 +382,10 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
     int *ixnelem = NULL;
     bool *bxlost = NULL;
     double *dxlostcoord = NULL;
-    PyArrayObject *bcurrents;
-    PyArrayObject *bspos;
-    PyArrayObject *fillpattern;
-    int harmonic_number;
+    PyArrayObject *bcurrents = NULL;
+    PyArrayObject *bspos = NULL;
+    PyArrayObject *fillpattern = NULL;
+    int harmonic_number = 1;
     int num_turns;
     npy_uint32 omp_num_threads=0;
     npy_uint32 num_particles, np6;
@@ -733,10 +736,13 @@ static PyObject *at_elempass(PyObject *self, PyObject *args, PyObject *kwargs)
 
     param.RingLength = 0.0;
     param.T0 = 0.0;
+    param.num_turns = 1;
+    param.harmonic_number = 1;
     param.beam_current=0.0;
     param.nbunch=1;
-    param.bunch_spos = (double[1]){0.0};
-    param.bunch_currents = (double[1]){0.0};
+    param.bunch_spos = default_bunch_spos;
+    param.bunch_currents = default_bunch_currents;
+    param.fillpattern = default_fillpattern;
 
     PyPassMethod = PyObject_GetAttrString(element, "PassMethod");
     if (!PyPassMethod) return NULL;
@@ -812,10 +818,13 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
 
     param.RingLength = 0.0;
     param.T0 = 0.0;
+    param.num_turns = 1;
+    param.harmonic_number = 1;
     param.beam_current=0.0;
     param.nbunch=1;
-    param.bunch_spos = (double[1]){0.0};
-    param.bunch_currents = (double[1]){0.0};
+    param.bunch_spos = default_bunch_spos;
+    param.bunch_currents = default_bunch_currents;
+    param.fillpattern = default_fillpattern;
     for (int i = 0; i < 36; i++) bdiff[i] = 0.0;
 
     PyPassMethod = PyObject_GetAttrString(element, "PassMethod");

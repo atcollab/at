@@ -263,6 +263,7 @@ def lattice_track(
           assumes the input particles are in bucket 0, works only
           if all bucket see the same RF Voltage.
           Default: :py:obj:`True`
+          Tracking with collective elements requires ``periodicity=1``.
 
     If *energy* is not available, relativistic tracking if forced,
     *rest_energy* is ignored.

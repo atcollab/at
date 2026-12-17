@@ -1,4 +1,5 @@
 #include "atelem.c"
+#include "atvelocity.h"
 #include "atimplib.c"
 #include <math.h>
 #include <float.h>
@@ -12,7 +13,7 @@ struct elem
   int nslice;
   int nelem;
   int nturns;
-  double *normfact;
+  double normfact[3];
   double *waketableT;
   double *waketableDX;
   double *waketableDY;
@@ -29,7 +30,8 @@ struct elem
 
 
 void WakeFieldPass(double *r_in,int num_particles,double circumference,int nbunch,
-                   double *bunch_spos,double *bunch_currents,struct elem *Elem) {
+                   double *bunch_spos,double *bunch_currents,double *fillpattern,
+                   int harmonic_number,double wakefact,struct elem *Elem) {
     /*
      * r_in - 6-by-N matrix of initial conditions reshaped into
      * 1-d array of 6*N elements
@@ -37,7 +39,7 @@ void WakeFieldPass(double *r_in,int num_particles,double circumference,int nbunc
     long nslice = Elem->nslice;
     long nelem = Elem->nelem;
     long nturns = Elem->nturns;
-    double *normfact = Elem->normfact;
+    double normfact[3] = {Elem->normfact[0]*wakefact, Elem->normfact[1]*wakefact, Elem->normfact[2]*wakefact};
     double *waketableT = Elem->waketableT;
     double *waketableDX = Elem->waketableDX;
     double *waketableDY = Elem->waketableDY;
@@ -83,7 +85,7 @@ void WakeFieldPass(double *r_in,int num_particles,double circumference,int nbunc
     /*slices beam and compute kick*/
     rotate_table_history(nturns,nslice*nbunch,turnhistory,circumference);
     slice_bunch(r_in,num_particles,nslice,nturns,nbunch,bunch_spos,bunch_currents,
-                turnhistory,pslice,z_cuts);
+                turnhistory,pslice,z_cuts,fillpattern,harmonic_number,circumference);
     compute_kicks(nslice*nbunch,nturns,nelem,turnhistory,waketableT,waketableDX,
                   waketableDY,waketableQX,waketableQY,waketableZ,waketableCX,waketableCY,
                   normfact,kx,ky,kx2,ky2,kz,kcx,kcy);
@@ -100,8 +102,8 @@ void WakeFieldPass(double *r_in,int num_particles,double circumference,int nbunc
        
         if (!atIsNaN(r6[0])) {
             r6[4] += kz[islice];
-            r6[1] += (kx[islice]+r6[0]*kx2[islice]+kcx[islice])*(1+r6[4]);
-            r6[3] += (ky[islice]+r6[2]*ky2[islice]+kcy[islice])*(1+r6[4]);
+            r6[1] += kx[islice]+r6[0]*kx2[islice]+kcx[islice];
+            r6[3] += ky[islice]+r6[2]*ky2[islice]+kcy[islice];
         }
         
     }
@@ -118,8 +120,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     if (!Elem) {
         long nslice,nelem,nturns;
         double *T1, *T2 ;
-        double wakefact;
-        static double lnf[3];
         double *normfact;
         double *waketableT;
         double *waketableDX;
@@ -136,7 +136,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         nslice=atGetLong(ElemData,"_nslice"); check_error();
         nelem=atGetLong(ElemData,"_nelem"); check_error();
         nturns=atGetLong(ElemData,"_nturns"); check_error();
-        wakefact=atGetDouble(ElemData,"_wakefact"); check_error();
         waketableT=atGetDoubleArray(ElemData,"_wakeT"); check_error();
         turnhistory=atGetDoubleArray(ElemData,"_turnhistory"); check_error();
         normfact=atGetDoubleArray(ElemData,"NormFact"); check_error();
@@ -162,9 +161,8 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->nelem=nelem;
         Elem->nturns=nturns;
         for(i=0;i<3;i++){
-           lnf[i]=normfact[i]*wakefact;
+           Elem->normfact[i]=normfact[i];
         }
-        Elem->normfact=lnf;
         Elem->waketableT=waketableT;
         Elem->waketableDX=waketableDX;
         Elem->waketableDY=waketableDY;
@@ -183,8 +181,10 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     }else if (num_particles%Param->nbunch!=0){
         atWarning("Number of particles not a multiple of the number of bunches: uneven bunch load."); check_error();
     }
+    double energy = atEnergy(Param->energy, 0.0); check_error();
+    double beta = 1.0/sqrt(1.0 + atInvBetaGamma2(energy, Param->rest_energy));
     WakeFieldPass(r_in,num_particles,Param->RingLength,Param->nbunch,Param->bunch_spos,
-                  Param->bunch_currents,Elem);
+                  Param->bunch_currents,Param->fillpattern,Param->harmonic_number,-fabs(Param->charge)*Param->RingLength/(C0*energy*beta*beta*beta),Elem);
     return Elem;
 }
 
@@ -207,7 +207,6 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         double *T1, *T2;
         long nslice,nelem,nturns;
         double wakefact;
-        static double lnf[3];
         double *normfact;
         double *waketableT;
         double *waketableDX;
@@ -224,7 +223,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         nslice=atGetLong(ElemData,"_nslice"); check_error();
         nelem=atGetLong(ElemData,"_nelem"); check_error();
         nturns=atGetLong(ElemData,"_nturns"); check_error();
-        wakefact=atGetDouble(ElemData,"_wakefact"); check_error();
+        wakefact=atGetOptionalDouble(ElemData,"_wakefact",0.0); check_error();
         waketableT=atGetDoubleArray(ElemData,"_wakeT"); check_error();
         turnhistory=atGetDoubleArray(ElemData,"_turnhistory"); check_error();
         normfact=atGetDoubleArray(ElemData,"NormFact"); check_error();
@@ -246,9 +245,8 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         Elem->nelem=nelem;
         Elem->nturns=nturns;
         for(i=0;i<3;i++){
-           lnf[i]=normfact[i]*wakefact;
+           Elem->normfact[i]=normfact[i];
         }
-        Elem->normfact=lnf;
         Elem->waketableT=waketableT;
         Elem->waketableDX=waketableDX;
         Elem->waketableDY=waketableDY;
@@ -271,34 +269,35 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         double *bcurr = malloc(sizeof(double));
         bspos[0] = 0.0;
         bcurr[0] = 0.0;
-        WakeFieldPass(r_in,num_particles, 1, 1, bspos, bcurr, Elem);
+        double fillp = 1.0;
+        WakeFieldPass(r_in,num_particles, 1, 1, bspos, bcurr, &fillp, 1, wakefact, Elem);
         free(bspos);
         free(bcurr);
     }
     else if (nrhs == 0) {
         /* list of required fields */
-        plhs[0] = mxCreateCellMatrix(7,1);
+        plhs[0] = mxCreateCellMatrix(6,1);
         mxSetCell(plhs[0],0,mxCreateString("_nelem"));
         mxSetCell(plhs[0],1,mxCreateString("_nslice"));
         mxSetCell(plhs[0],2,mxCreateString("_nturns"));
-        mxSetCell(plhs[0],3,mxCreateString("_wakefact"));
-        mxSetCell(plhs[0],4,mxCreateString("_wakeT"));
-        mxSetCell(plhs[0],5,mxCreateString("_turnhistory"));
-        mxSetCell(plhs[0],6,mxCreateString("Normfact"));
+        mxSetCell(plhs[0],3,mxCreateString("_wakeT"));
+        mxSetCell(plhs[0],4,mxCreateString("_turnhistory"));
+        mxSetCell(plhs[0],5,mxCreateString("NormFact"));
 
         if (nlhs>1) {
             /* list of optional fields */
-            plhs[1] = mxCreateCellMatrix(10,1); /* No optional fields */
-            mxSetCell(plhs[0],0,mxCreateString("_wakeDX"));
-            mxSetCell(plhs[0],1,mxCreateString("_wakeDY"));
-            mxSetCell(plhs[0],2,mxCreateString("_wakeQX"));
-            mxSetCell(plhs[0],3,mxCreateString("_wakeQY"));
-            mxSetCell(plhs[0],4,mxCreateString("_wakeZ"));
-            mxSetCell(plhs[0],5,mxCreateString("_wakeCX"));
-            mxSetCell(plhs[0],6,mxCreateString("_wakeCY"));
-            mxSetCell(plhs[0],7,mxCreateString("ZCuts"));
+            plhs[1] = mxCreateCellMatrix(11,1);
+            mxSetCell(plhs[1],0,mxCreateString("_wakeDX"));
+            mxSetCell(plhs[1],1,mxCreateString("_wakeDY"));
+            mxSetCell(plhs[1],2,mxCreateString("_wakeQX"));
+            mxSetCell(plhs[1],3,mxCreateString("_wakeQY"));
+            mxSetCell(plhs[1],4,mxCreateString("_wakeZ"));
+            mxSetCell(plhs[1],5,mxCreateString("_wakeCX"));
+            mxSetCell(plhs[1],6,mxCreateString("_wakeCY"));
+            mxSetCell(plhs[1],7,mxCreateString("ZCuts"));
             mxSetCell(plhs[1],8,mxCreateString("T1"));
             mxSetCell(plhs[1],9,mxCreateString("T2"));
+            mxSetCell(plhs[1],10,mxCreateString("_wakefact"));
     
         }
     }

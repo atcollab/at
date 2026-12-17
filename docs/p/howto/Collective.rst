@@ -265,6 +265,11 @@ First, the filling pattern must be set
 The number of particles in the beam, must be an integer harmonic of the number of bunches. This is because
 in the pass method, the coordinates are accessed according to **parts[bunch_id::Nbunches]**. This means all particles for all bunches are in series, and to access the particles for the nth bunch, you simply start at particle n, and take the particle at every Nbunches step. In PyAT we are able to do single slice per bunch, and 1 particle per bunch. Particles can be generated using the standard at.beam functionality.
 
+Tracking with wake field or beam loading elements requires a lattice with ``periodicity=1``.
+By default (``unfold_beam=True``) all particles are given in bucket 0 and the bunch positions are added internally.
+With ``unfold_beam=False`` the particles must already be distributed in their buckets, for example with :py:func:`.unfold_beam`.
+When **ZCuts** are given, the slicing is fixed and the limits are relative to the centre of the bucket of each bunch, in both cases.
+
 Two examples of multi bunch collective effects can be found, one for the Longitudinal Coupled Bunch Instability: at/pyat/examples/CollectiveEffects/LCBI_run.py and at/pyat/examples/CollectiveEffects/LCBI_analyse.py, and another for the Transverse Resistive Wall Instability: at/pyat/examples/CollectiveEffects/TRW_run.py and at/pyat/examples/CollectiveEffects/TRW_analyse.py.
 
 
@@ -285,7 +290,7 @@ size is an integer that says how many threads have been created, and rank says w
 
 .. code:: python
     
-    rank0 = True if rank == 0
+    rank0 = rank == 0
     
 then all of these types of operation can be hidden within an if statement. 
 
@@ -356,7 +361,7 @@ To intialise the beam loading element, the function **add_beamloading** must be 
                     Nslice=1, Gain=[0.01, 0.01],
                     TunerAveragingPeriod=500, TunerOffset=0.0, TunerGain=0.01)
     
-An additional keyword argument **cavpts** can be given to specifically transfer one cavity element to a beam loading element. The **VoltGain** and **PhaseGain** are parameters to be tuned for the feedback. 
+An additional keyword argument **cavpts** can be given to specifically transfer one cavity element to a beam loading element. The voltage and phase gains, given as **Gain** = [VoltGain, PhaseGain], are parameters to be tuned for the feedback.
 
 The dynamics of the simulation are very sensitive to the VoltGain and PhaseGain parameters. Too strong gains can drive oscillations, too weak gains may appear stable but the setpoint criteria are not fulfilled. Be sure to understand the effect of these parameters on your dynamical system!
 

@@ -62,10 +62,6 @@
 %   trackingdemo                        - Self-running tutorial
 %   trackMultipleParticles              - Time the tracking of multiple particles
 %   
-%   ATMAT/ATDEMOS/TRACKWITHIMPEDANCE
-%   makeBBR                             - SI units;
-%   testTrackBBR                        - Create a fast ring from ESRF lattice
-%   
 %   ATMAT/ATGUI
 %   intelem                             - Interactive element editor
 %   intlat                              - Interactive AT lattice editor

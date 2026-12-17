@@ -114,7 +114,7 @@ add_beamloading(
     beta,
     Nslice=1,
     Gain=[0.001,0.001],
-    FBMode=FBMode.PROP,
+    fbmode=FBMode.PROP,
     TunerGain=0.01,
     TunerAveragingPeriod=1000,
     TunerOffset=0.0

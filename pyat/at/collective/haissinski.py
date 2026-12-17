@@ -2,6 +2,7 @@ import numpy
 from at import radiation_parameters
 from at.constants import clight, qe
 from scipy.interpolate import interp1d
+from scipy.integrate import trapezoid
 import time
 from at.collective import Wake
 from at.lattice import Lattice
@@ -23,7 +24,7 @@ class Haissinski:
         m (int):        the number of points in the full
           distribution
         kmax:           the min and max of the range of the distribution.
-          See equation 27. In units of [:math:`\sigma_z0`]
+          See equation 27. In units of [:math:`\sigma_z0`]. Default: 8
         current:        bunch current.
         numIters (int): the number of iterations
         eps:            the convergence criteria.
@@ -52,7 +53,7 @@ class Haissinski:
         wake_object: Wake,
         ring: Lattice,
         m: int = 12,
-        kmax: float = 1,
+        kmax: float = 8,
         current: float = 1e-4,
         numIters: int = 10,
         eps: float = 1e-10,
@@ -79,7 +80,8 @@ class Haissinski:
 
         #  negative s to be consistent with paper and negative Wz
         s = wake_object.srange / self.sigma_l
-        self.ds = numpy.diff(s)[-1]
+        steps = numpy.diff(s)
+        self.ds = numpy.min(steps[steps > 1e-12 * numpy.max(steps)])
         self.s = -s
         self.wtot_fun = interp1d(
             self.s, -wake_object.Z, bounds_error=False, fill_value=0
@@ -127,7 +129,7 @@ class Haissinski:
         )
         res = numpy.zeros(len(sr))
 
-        topend = numpy.trapezoid(
+        topend = trapezoid(
             self.wtot_fun(numpy.arange(numpy.amax(sr), numpy.amax(self.s), self.ds)),
             x=numpy.arange(numpy.amax(sr), numpy.amax(self.s), self.ds),
         )
@@ -135,7 +137,7 @@ class Haissinski:
             if p % 10000 == 0:
                 print(p, " out of ", len(sr))
             rr = numpy.arange(low, numpy.amax(sr), self.ds)
-            val = numpy.trapezoid(self.wtot_fun(rr), x=rr) + topend
+            val = trapezoid(self.wtot_fun(rr), x=rr) + topend
             res[p] = val
         #  Not used except for plotting
         self.Sfun_range = sr

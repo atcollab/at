@@ -163,7 +163,8 @@ class SliceMoments(Element):
 
         Keyword arguments:
             startturn:      Start turn of the acquisition (Default 0)
-            endturn:        End turn of the acquisition (Default 1)
+            endturn:        End turn of the acquisition (Default 1), clamped
+              to the number of tracked turns
 
         Default PassMethod: ``SliceMomentsPass``
         """
@@ -182,8 +183,7 @@ class SliceMoments(Element):
         self.set_buffers(self._endturn, 1)
 
     def set_buffers(self, nturns, nbunch):
-        self.endturn = min(self.endturn, nturns)
-        self._dturns = self.endturn - self.startturn
+        self._dturns = max(min(self.endturn, nturns), self.startturn) - self.startturn
         self._nbunch = nbunch
         self._stds = np.zeros((3, nbunch * self.nslice, self._dturns), order="F")
         self._means = np.zeros((3, nbunch * self.nslice, self._dturns), order="F")

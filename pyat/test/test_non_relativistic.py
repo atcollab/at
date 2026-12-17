@@ -101,6 +101,7 @@ def test_ibs_negative_rate(hmba_lattice):
     ring.beam_current = 1.0e-3
     ibs_ring = ring.deepcopy()
     ibs_ring.insert(0, IBSElement("IBS", ring))
+    ibs_ring.periodicity = 1
     sigma = at.sigma_matrix(
         ring, emitx=1.0e-7, emity=1.0e-8, blength=0.05, espread=1.0e-4
     )

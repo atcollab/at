@@ -33,7 +33,6 @@ struct elem
   double TimeLag;
   double Qfactor;
   double Rshunt;
-  double Beta;
   double phis;
   double ts;
   double *vbunch;
@@ -65,14 +64,14 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                            double *fillpattern,
                            double circumference,
                            int nturn, double energy, double rest_energy, double charge, int harmonic_number,
-                           int iturn,
+                           int iturn, double betarel, double wakefact,
                            struct elem *Elem) {
   
     // some wake definitions
     long nslice = Elem->nslice;
     long nturnsw = Elem->nturnsw; 
     long buffersize = Elem->buffersize;
-    double normfact = Elem->normfact;  
+    double normfact = Elem->normfact*wakefact;
     
     // load buffer pointers
     double *turnhistory = Elem->turnhistory;
@@ -97,8 +96,7 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
     double tlag = Elem->TimeLag;
     double qfactor = Elem->Qfactor; //loaded
     double rshunt = Elem->Rshunt; // loaded 
-    double betarel = Elem->Beta; //relativist beta not cavity beta
-    int harmn = rffreq * circumference / (betarel * C0) ;    // cavity harmonic number
+    int harmn = round(rffreq * circumference / (betarel * C0));    // cavity harmonic number
     double ts = Elem->ts; // expected beam final position
 
     long cavitymode = Elem->cavitymode;
@@ -217,7 +215,8 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
 
         rotate_table_history(nturnsw, nslice*nbunch, turnhistory, circumference);
         slice_bunch(r_in, num_particles, nslice, nturnsw, nbunch, bunch_spos,
-                    bunch_currents, turnhistory, pslice, z_cuts);
+                    bunch_currents, turnhistory, pslice, z_cuts, fillpattern,
+                    harmonic_number, circumference);
         compute_kicks_phasor(nslice, nbunch, nturnsw, turnhistory, normfact, vbeam_kicks,
                              freqres, qfactor, rshunt, vbeam_phasor, circumference, energy,
                              betarel, vbeam_set, vbunch, bunch_spos, ring_harmn, fillpattern, ts);             
@@ -322,8 +321,8 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         double TunerGain, TunerOffset, TunerAveragingPeriod, *TunerParams;
         double *VoltDelay, *PhaseDelay, *pil_init;
         
-        double wakefact, Energy, Frequency, TimeLag, Length;
-        double normfact, qfactor, rshunt, betarel, phis, ts, cutoff;
+        double Energy, Frequency, TimeLag, Length;
+        double normfact, qfactor, rshunt, phis, ts, cutoff;
         double *gain;
         double *turnhistory;
         double *vgen_buffer;
@@ -359,10 +358,8 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         buffersize=atGetLong(ElemData,"_buffersize"); check_error();
         cavitymode=atGetLong(ElemData,"_cavitymode"); check_error();
         fbmode=atGetLong(ElemData,"_fbmode"); check_error();
-        wakefact=atGetDouble(ElemData,"_wakefact"); check_error();
         qfactor=atGetDouble(ElemData,"Qfactor"); check_error();
         rshunt=atGetDouble(ElemData,"Rshunt"); check_error();
-        betarel=atGetDouble(ElemData,"_beta"); check_error();
         normfact=atGetDouble(ElemData,"NormFact"); check_error();
         gain=atGetDoubleArray(ElemData,"Gain"); check_error();        
         TunerGain=atGetDouble(ElemData,"TunerGain"); check_error();
@@ -430,11 +427,10 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->TimeLag=TimeLag;   
         Elem->nslice=nslice;
         Elem->nturnsw=nturns;
-        Elem->normfact=normfact*wakefact;
+        Elem->normfact=normfact;
         Elem->turnhistory=turnhistory;
         Elem->Qfactor = qfactor;
         Elem->Rshunt = rshunt;
-        Elem->Beta = betarel;
         Elem->z_cuts = z_cuts;
         Elem->vbunch = vbunch;
         Elem->vbeam = vbeam;
@@ -481,6 +477,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
 
     }
     energy = atEnergy(Param->energy, Elem->Energy); check_error();
+    double beta = 1.0/sqrt(1.0 + atInvBetaGamma2(energy, Param->rest_energy));
 
     if(num_particles<Param->nbunch){
         atError("Number of particles has to be greater or equal to the number of bunches."); check_error();
@@ -500,7 +497,8 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     
     BeamLoadingCavityPass(r_in,num_particles,Param->nbunch,Param->bunch_spos,
                           Param->bunch_currents, Param->fillpattern, rl, 
-                          nturn, energy, Param->rest_energy, Param->charge, Param->harmonic_number, Param->nturn, Elem);
+                          nturn, energy, Param->rest_energy, Param->charge, Param->harmonic_number, Param->nturn,
+                          beta, -rl/(C0*energy*beta), Elem);
     return Elem;
 }
 
@@ -561,7 +559,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       buffersize=atGetLong(ElemData,"_buffersize"); check_error();
       cavitymode=atGetLong(ElemData,"_cavitymode"); check_error();
       fbmode=atGetLong(ElemData,"_fbmode"); check_error();
-      wakefact=atGetDouble(ElemData,"_wakefact"); check_error();
+      wakefact=atGetOptionalDouble(ElemData,"_wakefact",0.0); check_error();
       qfactor=atGetDouble(ElemData,"Qfactor"); check_error();
       rshunt=atGetDouble(ElemData,"Rshunt"); check_error();
       betarel=atGetDouble(ElemData,"_beta"); check_error();
@@ -623,11 +621,10 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       Elem->TimeLag=TimeLag;   
       Elem->nslice=nslice;
       Elem->nturnsw=nturns;
-      Elem->normfact=normfact*wakefact;
+      Elem->normfact=normfact;
       Elem->turnhistory=turnhistory;
       Elem->Qfactor = qfactor;
       Elem->Rshunt = rshunt;
-      Elem->Beta = betarel;
       Elem->z_cuts=z_cuts;
       Elem->vbunch = vbunch;
       Elem->vbeam = vbeam;
@@ -684,43 +681,42 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       double bspos = 0.0;
       double bcurr = 0.0;
       double fillp = 0.0;
-      BeamLoadingCavityPass(r_in, num_particles, 1, &bspos, &bcurr, &fillp, 1, 0, Energy, rest_energy, charge, 1, 1, Elem);
+      BeamLoadingCavityPass(r_in, num_particles, 1, &bspos, &bcurr, &fillp, 1, 0, Energy, rest_energy, charge, 1, 1, betarel, wakefact, Elem);
   }
   else if (nrhs == 0)
   {   /* return list of required fields */
 
-      plhs[0] = mxCreateCellMatrix(27,1);
+      plhs[0] = mxCreateCellMatrix(26,1);
       mxSetCell(plhs[0],0,mxCreateString("Length"));
       mxSetCell(plhs[0],1,mxCreateString("Energy"));
       mxSetCell(plhs[0],2,mxCreateString("Frequency"));
       mxSetCell(plhs[0],3,mxCreateString("_nslice"));
       mxSetCell(plhs[0],4,mxCreateString("_nturns"));
       mxSetCell(plhs[0],5,mxCreateString("_cavitymode"));
-      mxSetCell(plhs[0],6,mxCreateString("_fbmode"));      
-      mxSetCell(plhs[0],7,mxCreateString("_wakefact"));
-      mxSetCell(plhs[0],8,mxCreateString("Qfactor"));
-      mxSetCell(plhs[0],9,mxCreateString("Rshunt"));
-      mxSetCell(plhs[0],10,mxCreateString("_beta"));
-      mxSetCell(plhs[0],11,mxCreateString("NormFact"));
-      mxSetCell(plhs[0],12,mxCreateString("Gain"));
-      mxSetCell(plhs[0],13,mxCreateString("_turnhistory"));
-      mxSetCell(plhs[0],14,mxCreateString("_vbunch"));
-      mxSetCell(plhs[0],15,mxCreateString("_vbeam"));
-      mxSetCell(plhs[0],16,mxCreateString("_vcav"));
-      mxSetCell(plhs[0],17,mxCreateString("_vgen"));
-      mxSetCell(plhs[0],18,mxCreateString("_vbeam_phasor"));
-      mxSetCell(plhs[0],19,mxCreateString("_vgen_buffer"));
-      mxSetCell(plhs[0],20,mxCreateString("_vbeam_buffer"));
-      mxSetCell(plhs[0],21,mxCreateString("_vbunch_buffer"));
-      mxSetCell(plhs[0],22,mxCreateString("_buffersize"));
-      mxSetCell(plhs[0],23,mxCreateString("_phis"));
-      mxSetCell(plhs[0],24,mxCreateString("_ts"));
-      mxSetCell(plhs[0],25,mxCreateString("OpenLoop"));
-      mxSetCell(plhs[0],26,mxCreateString("TunerGain"));
+      mxSetCell(plhs[0],6,mxCreateString("_fbmode"));
+      mxSetCell(plhs[0],7,mxCreateString("Qfactor"));
+      mxSetCell(plhs[0],8,mxCreateString("Rshunt"));
+      mxSetCell(plhs[0],9,mxCreateString("_beta"));
+      mxSetCell(plhs[0],10,mxCreateString("NormFact"));
+      mxSetCell(plhs[0],11,mxCreateString("Gain"));
+      mxSetCell(plhs[0],12,mxCreateString("_turnhistory"));
+      mxSetCell(plhs[0],13,mxCreateString("_vbunch"));
+      mxSetCell(plhs[0],14,mxCreateString("_vbeam"));
+      mxSetCell(plhs[0],15,mxCreateString("_vcav"));
+      mxSetCell(plhs[0],16,mxCreateString("_vgen"));
+      mxSetCell(plhs[0],17,mxCreateString("_vbeam_phasor"));
+      mxSetCell(plhs[0],18,mxCreateString("_vgen_buffer"));
+      mxSetCell(plhs[0],19,mxCreateString("_vbeam_buffer"));
+      mxSetCell(plhs[0],20,mxCreateString("_vbunch_buffer"));
+      mxSetCell(plhs[0],21,mxCreateString("_buffersize"));
+      mxSetCell(plhs[0],22,mxCreateString("_phis"));
+      mxSetCell(plhs[0],23,mxCreateString("_ts"));
+      mxSetCell(plhs[0],24,mxCreateString("OpenLoop"));
+      mxSetCell(plhs[0],25,mxCreateString("TunerGain"));
                                 
       if(nlhs>1) /* optional fields */
       {
-          plhs[1] = mxCreateCellMatrix(24,1);
+          plhs[1] = mxCreateCellMatrix(25,1);
           mxSetCell(plhs[1],0,mxCreateString("TimeLag"));
           mxSetCell(plhs[1],1,mxCreateString("ZCuts"));
           mxSetCell(plhs[1],2,mxCreateString("TunerOffset"));
@@ -745,6 +741,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
           mxSetCell(plhs[1],21,mxCreateString("_voltdelay"));
           mxSetCell(plhs[1],22,mxCreateString("_phasedelay"));
           mxSetCell(plhs[1],23,mxCreateString("_pil_init"));
+          mxSetCell(plhs[1],24,mxCreateString("_wakefact"));
       }
   }
   else
