@@ -44,6 +44,9 @@ struct elem
     double *local_modes;    /* (2, 6, 6) */
     double npart_per_amp;   /* Particles per ampere of bunch current */
     double *rates;          /* (nbunch, 3) emittance growth rates [1/s] */
+    double ref_energy;
+    double ref_rf_slope;
+    double *rf_slope;
 };
 
 static long ibs_slice(double ct, double ctmin, double ctmax, long nslice)
@@ -73,6 +76,7 @@ void IBSPass(double *r_in, int num_particles, struct elem *Elem, struct paramete
     double dt = Param->T0;   /* Time between passes */
     int update = (Param->nturn % Elem->update_turns) == 0;
     int i, j, ib;
+    double ct_scale = Elem->rf_slope ? sqrt(Param->energy/Elem->ref_energy*Elem->ref_rf_slope/Elem->rf_slope[0]) : 1.0;
 
     double *buffer = atCalloc(nbunch*(NMOMENTS + 2 + nslice + 3), sizeof(double));
     double *moments = buffer;
@@ -169,6 +173,7 @@ void IBSPass(double *r_in, int num_particles, struct elem *Elem, struct paramete
                 double n1 = k[c]*w*atrandn_r(Param->thread_rng, 0.0, 1.0);
                 double n2 = k[c]*w*atrandn_r(Param->thread_rng, 0.0, 1.0);
                 for (a = 0; a < 6; a++) dz[a] += ak[2*a]*n1 + ak[2*a+1]*n2;
+                if (c == 2) dz[5] += (ct_scale - 1.0)*(ak[10]*n1 + ak[11]*n2);
             }
             for (a = 0; a < 6; a++) r6[a] += dz[a];
         }
@@ -189,6 +194,9 @@ ExportMode struct elem *trackFunction(const atElem *ElemData, struct elem *Elem,
         double *local_kicks = atGetDoubleArray(ElemData, "_local_kicks"); check_error();
         double *local_modes = atGetDoubleArray(ElemData, "_local_modes"); check_error();
         double *rates = atGetDoubleArray(ElemData, "_rates"); check_error();
+        double ref_energy = atGetOptionalDouble(ElemData, "_ref_energy", 0.0); check_error();
+        double ref_rf_slope = atGetOptionalDouble(ElemData, "_ref_rf_slope", 0.0); check_error();
+        double *rf_slope = atGetOptionalDoubleArray(ElemData, "_rf_slope"); check_error();
         int dims[] = {Param->nbunch, 3};
         atCheckArrayDims(ElemData, "_rates", 2, dims); check_error();
         if (msz != IBS_NOPTICS) atError("_optics must have 21 rows."); check_error();
@@ -201,6 +209,9 @@ ExportMode struct elem *trackFunction(const atElem *ElemData, struct elem *Elem,
         Elem->local_modes = local_modes;
         Elem->npart_per_amp = npart_per_amp;
         Elem->rates = rates;
+        Elem->ref_energy = ref_energy;
+        Elem->ref_rf_slope = ref_rf_slope;
+        Elem->rf_slope = rf_slope;
     }
     IBSPass(r_in, num_particles, Elem, Param);
     for (int i = 0; i < 3*Param->nbunch; i++) {

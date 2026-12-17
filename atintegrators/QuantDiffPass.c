@@ -3,9 +3,10 @@
 
 struct elem {
     double* Lmatp;
+    double RefEnergy;
 };
 
-void QuantDiffPass(double* r_in, double* Lmatp, int nturn,
+void QuantDiffPass(double* r_in, double* Lmatp, int nturn, double scaling,
     pcg32_random_t* rng,
     int num_particles)
     /* Lmatp 6x6 matrix
@@ -33,6 +34,7 @@ void QuantDiffPass(double* r_in, double* Lmatp, int nturn,
             for (j = 0; j <= i; j++) {
                 diffusion[i] += randnorm[j] * Lmatp[i + 6 * j];
             }
+            diffusion[i] *= scaling;
         }
         if (!atIsNaN(r6[0])) {
             r6[0] += diffusion[0];
@@ -50,13 +52,18 @@ ExportMode struct elem* trackFunction(const atElem* ElemData, struct elem* Elem,
     double* r_in, int num_particles, struct parameters* Param)
 {
     int nturn = Param->nturn;
+    double scaling;
     if (!Elem) {
         double* Lmatp;
+        double RefEnergy;
         Lmatp=atGetDoubleArray(ElemData,"Lmatp"); check_error();
+        RefEnergy=atGetOptionalDouble(ElemData,"_ref_energy",0.0); check_error();
         Elem = (struct elem*)atMalloc(sizeof(struct elem));
         Elem->Lmatp = Lmatp;
+        Elem->RefEnergy = RefEnergy;
     }
-    QuantDiffPass(r_in, Elem->Lmatp, nturn, Param->thread_rng, num_particles);
+    scaling = ((Elem->RefEnergy > 0.0) && (Param->energy > 0.0)) ? pow(Param->energy/Elem->RefEnergy, 2.5) : 1.0;
+    QuantDiffPass(r_in, Elem->Lmatp, nturn, scaling, Param->thread_rng, num_particles);
     return Elem;
 }
 
@@ -78,7 +85,7 @@ void mexFunction(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[])
         /* ALLOCATE memory for the output array of the same size as the input  */
         plhs[0] = mxDuplicateArray(prhs[1]);
         r_in = mxGetDoubles(plhs[0]);
-        QuantDiffPass(r_in, Lmatp, 0, &pcg32_global, num_particles);
+        QuantDiffPass(r_in, Lmatp, 0, 1.0, &pcg32_global, num_particles);
     } else if (nrhs == 0) {
         /* list of required fields */
         plhs[0] = mxCreateCellMatrix(1, 1);

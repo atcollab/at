@@ -723,20 +723,31 @@ class SimpleRadiation(_DictLongtMotion, Radiative, Element):
 class QuantumDiffusion(_DictLongtMotion, Element):
     _BUILD_ATTRIBUTES = [*Element._BUILD_ATTRIBUTES, "Lmatp"]
     default_pass = {False: "IdentityPass", True: "QuantDiffPass"}
-    _conversions = dict(Element._conversions, Lmatp=_array66)
+    _conversions = dict(Element._conversions, Lmatp=_array66, _ref_energy=float)
 
-    def __init__(self, family_name: str, lmatp: np.ndarray, **kwargs):
+    def __init__(
+        self,
+        family_name: str,
+        lmatp: np.ndarray,
+        ref_energy: float | None = None,
+        **kwargs,
+    ):
         """Quantum diffusion element.
 
         Args:
             family_name:    Name of the element
             lmatp      :    Diffusion matrix for generation (see
               :py:func:`.gen_quantdiff_elem`)
+            ref_energy:     Energy [eV] at which *lmatp* is computed. When
+              tracking at a different energy, the diffusion is scaled by
+              :math:`(E/E_{ref})^{5/2}`. Default: no scaling
 
         Default PassMethod: ``QuantDiffPass``
         """
         kwargs.setdefault("PassMethod", self.default_pass[True])
         super().__init__(family_name, Lmatp=lmatp, **kwargs)
+        if ref_energy is not None:
+            self._ref_energy = ref_energy
 
 
 class EnergyLoss(_DictLongtMotion, Element):

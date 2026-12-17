@@ -14,6 +14,7 @@
 #endif /* MPI */
 #include "attypes.h"
 #include "atvelocity.h"
+#include "atenergy.h"
 #include <stdbool.h> 
 #include <math.h>
 #include <float.h>
@@ -345,6 +346,34 @@ static double get_length(PyObject *element)
     return length;
 }
 
+static int set_element_ramps(PyObject *element_ramps, int nturn)
+{
+    for (Py_ssize_t ramp_index = 0; ramp_index < PyList_GET_SIZE(element_ramps); ramp_index++) {
+        PyObject *ramp = PyList_GET_ITEM(element_ramps, ramp_index);
+        npy_uint32 elem_index = PyLong_AsUnsignedLong(PyTuple_GET_ITEM(ramp, 0));
+        PyObject *attribute = PyTuple_GET_ITEM(ramp, 1);
+        long item = PyLong_AsLong(PyTuple_GET_ITEM(ramp, 2));
+        double value = ((double *)PyArray_DATA((PyArrayObject *)PyTuple_GET_ITEM(ramp, 3)))[nturn];
+        if (item < 0) {
+            PyObject *pyvalue = PyFloat_FromDouble(value);
+            int status = PyObject_SetAttr(element_list[elem_index], attribute, pyvalue);
+            Py_DECREF(pyvalue);
+            if (status) return -1;
+        }
+        else {
+            PyObject *array = PyObject_GetAttr(element_list[elem_index], attribute);
+            if (!array) return -1;
+            ((double *)PyArray_DATA((PyArrayObject *)array))[item] = value;
+            Py_DECREF(array);
+        }
+        if (PyObject_IsTrue(PyTuple_GET_ITEM(ramp, 4))) {
+            free(elemdata_list[elem_index]);
+            elemdata_list[elem_index] = NULL;
+        }
+    }
+    return 0;
+}
+
 /*
  * Parse the arguments to atpass, set things up, and execute.
  * Arguments:
@@ -361,7 +390,7 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
                              "energy", "particle", "keep_counter",
                              "reuse","omp_num_threads","losses",
                              "bunch_spos", "bunch_currents", "start_elem", "end_elem",
-                             "harmonic_number", "fillpattern", NULL};
+                             "harmonic_number", "fillpattern", "energy_ramp", "element_ramps", NULL};
     static double lattice_length = 0.0;
     static int last_turn = 0;
     static PyObject *lattice_id = NULL;
@@ -385,6 +414,9 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
     PyArrayObject *bcurrents = NULL;
     PyArrayObject *bspos = NULL;
     PyArrayObject *fillpattern = NULL;
+    PyArrayObject *energy_ramp;
+    double *ramp_energies = NULL;
+    PyObject *element_ramps;
     int harmonic_number = 1;
     int num_turns;
     npy_uint32 omp_num_threads=0;
@@ -415,17 +447,20 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
     refs=NULL;
     bspos=NULL;
     bcurrents=NULL;
+    energy_ramp=NULL;
+    element_ramps=NULL;
     
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O!O!i|O!$iO!O!ppIpO!O!iiiO!", kwlist,
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O!O!i|O!$iO!O!ppIpO!O!iiiO!O!O!", kwlist,
         &PyList_Type, &lattice, &PyArray_Type, &rin, &num_turns,
         &PyArray_Type, &refs, &counter,
         &PyFloat_Type ,&energy, particle_type, &particle,
         &keep_counter, &keep_lattice, &omp_num_threads, &losses,
         &PyArray_Type, &bspos, &PyArray_Type, &bcurrents,
         &start_elem,&end_elem, &harmonic_number,
-        &PyArray_Type, &fillpattern)) {
+        &PyArray_Type, &fillpattern, &PyArray_Type, &energy_ramp, &PyList_Type, &element_ramps)) {
         return NULL;
     }
+    if (energy_ramp) ramp_energies = PyArray_DATA(energy_ramp);
     if (PyArray_DIM(rin,0) != 6) {
         return PyErr_Format(PyExc_ValueError, "rin is not 6D");
     }
@@ -440,6 +475,7 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
     param.common_rng=&common_state;
     param.thread_rng=&thread_state;
     param.energy=0.0;
+    param.ramp_time_offset=0.0;
     param.rest_energy=0.0;
     param.charge=-1.0;
     param.num_turns=num_turns;
@@ -548,9 +584,25 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
 
     /* Particle energy */
     set_energy_particle(lattice, energy, particle, &param);
+    if (ramp_energies && (param.energy <= 0.0))
+        return PyErr_Format(PyExc_ValueError,
+            "The energy ramp requires a reference energy. Check lattice or set the track() keyword argument.");
     param.RingLength = lattice_length;
     invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
     param.T0 = param.RingLength*sqrt(1.0 + invbetagamma2)/C0;
+    if (ramp_energies && PyArray_SIZE(energy_ramp) < param.nturn + num_turns)
+        return PyErr_Format(PyExc_ValueError, "ramps must have at least turn + nturns = %d values", param.nturn + num_turns);
+    if (element_ramps) {
+        for (Py_ssize_t k = 0; k < PyList_GET_SIZE(element_ramps); k++) {
+            PyObject *ramp_values = PyTuple_GET_ITEM(PyList_GET_ITEM(element_ramps, k), 3);
+            if (PyArray_SIZE((PyArrayObject *)ramp_values) < param.nturn + num_turns)
+                return PyErr_Format(PyExc_ValueError, "ramps must have at least turn + nturns = %d values", param.nturn + num_turns);
+        }
+    }
+    if (ramp_energies) {
+        for (int k = 0; k < param.nturn; k++)
+            param.ramp_time_offset += param.RingLength*sqrt(1.0 + atInvBetaGamma2(ramp_energies[k], param.rest_energy))/C0 - param.T0;
+    }
 
     /* Memory allocation for outputs */
     np6 = num_particles*6;
@@ -616,6 +668,16 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
             }
         }
 
+        if (ramp_energies) {
+            double previous_T0 = param.T0;
+            atSetReference(&param, drin, num_particles,
+                           ramp_energies[param.nturn]);
+            invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
+            param.T0 = param.RingLength*sqrt(1.0 + invbetagamma2)/C0;
+            param.ramp_time_offset += param.nturn*(previous_T0 - param.T0);
+        }
+        if (element_ramps && set_element_ramps(element_ramps, param.nturn))
+            return print_error(start_elem, rout);
         /*PySys_WriteStdout("turn: %i\n", param.nturn);*/
         nextrefindex = 0;
         nextref= (nextrefindex<num_refpts) ? refpts[nextrefindex++] : INT_MAX;
@@ -707,6 +769,7 @@ static PyObject *at_elempass(PyObject *self, PyObject *args, PyObject *kwargs)
     param.thread_rng=&thread_state;
     param.nturn = 0;
     param.energy=0.0;
+    param.ramp_time_offset=0.0;
     param.rest_energy=0.0;
     param.charge=-1.0;
     param.bdiff=NULL;
@@ -787,6 +850,7 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
 
     param.nturn = 0;
     param.energy=0.0;
+    param.ramp_time_offset=0.0;
     param.rest_energy=0.0;
     param.charge=-1.0;
     param.bdiff=bdiff;

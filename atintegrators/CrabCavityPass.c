@@ -140,7 +140,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     }
 
     CrabCavityPass(r_in, Elem->Length, nvx/energy, nvy/energy, Elem->Frequency, Elem->HarmNumber,
-        Elem->TimeLag, PhaseLag, Param->nturn, Param->T0, Param->s_coord, atInvBetaGamma2(energy, Param->rest_energy), num_particles);
+        Elem->TimeLag, PhaseLag - TWOPI*Elem->Frequency*Param->ramp_time_offset, Param->nturn, Param->T0, Param->s_coord, atInvBetaGamma2(energy, Param->rest_energy), num_particles);
     return Elem;
 }
 

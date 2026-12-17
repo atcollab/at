@@ -15,6 +15,7 @@ struct parameters
   double T0;
   double s_coord;
   double energy;
+  double ramp_time_offset;
   double rest_energy;
   double charge;
   double beam_current;

@@ -493,7 +493,7 @@ def gen_quantdiff_elem(ring: Lattice, orbit: Orbit | None = None) -> QuantumDiff
     """
     dmat = quantdiffmat(ring, orbit=orbit)
     lmat = np.asfortranarray(_lmat(dmat))
-    diff_elem = QuantumDiffusion("Diffusion", lmat)
+    diff_elem = QuantumDiffusion("Diffusion", lmat, ref_energy=ring.energy)
     return diff_elem
 
 

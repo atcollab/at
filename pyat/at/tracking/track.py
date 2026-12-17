@@ -259,6 +259,31 @@ def lattice_track(
           Default: :code:`lattice.particle` if existing,
           otherwise :code:`Particle('relativistic')`
         energy (Optiona[float]): lattice energy. Default 0.
+        ramps (Optional[dict]): turn-by-turn ramps. All ramps are 1D arrays
+          of the same length, indexed by the turn number, with at least
+          *turn* + *nturns* values. The value of index *k* is applied at the
+          beginning of turn *k*. Keys:
+
+          * ``"energy"``: reference energies [eV]. The input coordinates
+            refer to the lattice energy, the output coordinates to the
+            energy of the last turn. The lattice energy is not modified: to
+            continue tracking, set the lattice energy to this value and give
+            the *turn* argument with the same ramps,
+          * ``"elements"``: list of ``(refpts, attribute, values)`` or
+            ``(refpts, attribute, index, values)`` tuples setting
+            ``attribute`` or ``attribute[index]`` of the selected elements.
+
+          The lattice is not modified. The RF phase is continuous: it
+          accounts for the revolution times and RF frequencies of all
+          previous turns. Collective elements follow the energy. For
+          :py:class:`.BeamLoadingElement`, ``Voltage``, ``Frequency`` and
+          ``PhaseLag`` can be ramped, the cavity set point is changed and the
+          generator follows through the feedback. Other attributes of
+          collective elements cannot be ramped. The bunch length scaling of
+          :py:class:`.IBSElement` follows the RF voltage slope at the stable
+          synchronous phase, assuming adiabatic changes and an energy loss
+          scaling as the 4th power of the energy.
+          Default: no ramp
         unfold_beam (bool): Internal beam folding activate, this
           assumes the input particles are in bucket 0, works only
           if all bucket see the same RF Voltage.

@@ -65,7 +65,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     energy = atEnergy(energy, Elem->Energy); check_error();
 
     RFCavityPass(r_in, Elem->Length, Param->charge*Elem->Voltage/energy, Elem->Frequency, Elem->HarmNumber, Elem->TimeLag,
-                 Elem->PhaseLag, nturn, T0, atInvBetaGamma2(energy, Param->rest_energy), num_particles);
+                 Elem->PhaseLag - TWOPI*Elem->Frequency*Param->ramp_time_offset, nturn, T0, atInvBetaGamma2(energy, Param->rest_energy), num_particles);
     return Elem;
 }
 

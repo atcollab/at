@@ -30,11 +30,12 @@ import numpy as np
 from scipy.optimize import root
 
 from ..constants import e_mass, qe
-from ..lattice import All, AtError, Collective, Element, Lattice, check_6d
+from ..lattice import All, AtError, Collective, Element, Lattice, RFCavity, check_6d
 
 # noinspection PyProtectedMember
 from ..lattice.elements.conversions import _array
 from ..physics.amat import jmat
+from ..tracking.utils import _cavity_phase, _phase_lag, _rf_voltage_slope
 from ._ibs import growth_rates
 
 
@@ -341,6 +342,9 @@ class IBSElement(Collective, Element):
         _local_kicks=lambda v: _array(v, (36,)),
         _local_modes=lambda v: _array(v, (72,)),
         _rates=lambda v: _array(v, (-1, 3)),
+        _ref_energy=float,
+        _ref_energy_loss=float,
+        _ref_rf_slope=float,
     )
 
     def __init__(
@@ -388,6 +392,16 @@ class IBSElement(Collective, Element):
         self._local_kicks = a.ravel()
         self._local_modes = (_J.T @ ld.R[0, :2] @ _J).ravel()
         self._rates = np.full((ring.nbunch, 3), np.nan)
+        self._ref_energy = ring.energy
+        self._ref_energy_loss = ring.energy_loss / ring.periodicity
+        cavities = [elem for elem in ring if isinstance(elem, RFCavity)]
+        self._ref_rf_slope = _rf_voltage_slope(
+            np.array([[ring.particle.charge * cav.Voltage] for cav in cavities]),
+            np.array([[cav.Frequency] for cav in cavities]),
+            np.array([[_cavity_phase(cav, ring.beta, cav.Frequency, _phase_lag(cav))] for cav in cavities]),
+            self._ref_energy_loss,
+            -np.sign(ring.disable_6d(copy=True).slip_factor),
+        )[0]
         super().__init__(family_name, **kwargs)
 
     @property

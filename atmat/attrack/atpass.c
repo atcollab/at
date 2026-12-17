@@ -304,6 +304,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     param.common_rng = &common_state;
     param.thread_rng = &thread_state;
     param.energy = 0.0;
+    param.ramp_time_offset = 0.0;
     param.rest_energy = 0.0;
     param.charge = -1.0;
     param.nbunch = 1;
