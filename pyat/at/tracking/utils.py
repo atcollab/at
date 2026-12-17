@@ -7,10 +7,10 @@ import numpy as np
 import functools
 from collections.abc import Sequence, Iterable
 from ..lattice import Lattice, Element
-from ..lattice import BeamMoments, Collective, QuantumDiffusion
+from ..lattice import BeamMoments, SliceMoments, Collective, QuantumDiffusion
 from ..lattice import SimpleQuantDiff, VariableThinMultipole
 from ..lattice import elements, refpts_iterator, set_value_refpts
-from ..lattice import DConstant, checktype, checkattr, get_bool_index
+from ..lattice import DConstant, checktype, checkattr, get_bool_index, AtError
 
 
 __all__ = [
@@ -27,7 +27,7 @@ __all__ = [
 
 
 DIMENSION_ERROR = "Input to lattice_pass() must be a 6xN array."
-_COLLECTIVE_ELEMS = (BeamMoments, Collective)
+_COLLECTIVE_ELEMS = (BeamMoments, SliceMoments, Collective)
 _VAR_ELEMS = (QuantumDiffusion, SimpleQuantDiff, VariableThinMultipole)
 _DISABLE_ELEMS = _COLLECTIVE_ELEMS + _VAR_ELEMS
 
@@ -58,17 +58,29 @@ def disable_varelem(ring):
     """Function to disable collective effects elements."""
     refs = variable_refs(ring)
     if sum(refs) > 0:
-        ring = set_value_refpts(ring, refs, "PassMethod", "IdentityPass", copy=True)
+        ring = set_value_refpts(ring, refs, 'PassMethod',
+                                'IdentityPass', copy=True)
+        # Beam loading cavities keep their nominal RF kick
+        for elem in refpts_iterator(ring, refs):
+            if isinstance(elem, elements.RFCavity):
+                elem.PassMethod = 'RFCavityPass'
     return ring
 
 
 def initialize_lpass(lattice: Iterable[Element], nturns: int, kwargs) -> list[Element]:
     """Function to initialize keyword arguments for lattice tracking."""
+    periodicity = getattr(lattice, "periodicity", 1)
     if not isinstance(lattice, list):
         lattice = list(lattice)
-    nbunch = getattr(lattice, "nbunch", 1)
-    if not kwargs.pop("unfold_beam", True):
-        kwargs["bunch_spos"] = np.zeros(nbunch)
+    if periodicity != 1 and any(e.is_collective for e in lattice):
+        msg = "Tracking with collective effects requires periodicity=1"
+        raise AtError(msg)
+    unfoldbeam = kwargs.pop('unfold_beam', True)
+    nbunch, bspos, bcurrents = _get_bunch_config(lattice, unfoldbeam)
+    harmonic_number = getattr(lattice, 'harmonic_number', 1)
+    fillpattern = getattr(lattice, 'fillpattern', numpy.zeros(harmonic_number))
+    kwargs.update(bunch_currents=bcurrents, bunch_spos=bspos,
+                  harmonic_number=harmonic_number, fillpattern=fillpattern)
     no_bm = _set_beam_monitors(lattice, nbunch, nturns)
     kwargs["keep_lattice"] = kwargs.get("keep_lattice", False) and no_bm
     return lattice
@@ -156,9 +168,10 @@ def get_bunches_std_mean(
       Lists of ndarray containing the 6D standard deviation
       and center of mass (std, mean)
     """
-    bunches = get_bunches(r_in, nbunch, selected_bunches)
-    std = [np.nanstd(b, axis=1) for b in bunches]
-    mean = [np.nanmean(b, axis=1) for b in bunches]
+    bunches = [b[:, ~np.isnan(b[0])]
+               for b in get_bunches(r_in, nbunch, selected_bunches)]
+    std = [np.std(b, axis=1) for b in bunches]
+    mean = [np.mean(b, axis=1) for b in bunches]
     return std, mean
 
 
@@ -188,9 +201,9 @@ def unfold_beam(ring: Lattice, beam: np.ndarray, **kwargs) -> np.ndarray:
     maxiter = kwargs.pop("max_iterations", DConstant.OrbMaxIter)
     o60, _ = ring.find_orbit(max_iterations=maxiter, convergence=conv)
     unfolded_beam = np.zeros(beam.shape)
-    for i, spos in enumerate(ring.bunch_spos[::-1]):
+    for i, spos in enumerate(ring.bunch_spos):
         guess = o60.copy()
-        guess[5] -= spos
+        guess[5] += spos
         o6, _ = ring.find_orbit(guess=guess, max_iterations=maxiter, convergence=conv)
         unfolded_beam[:, i :: ring.nbunch] = (beam[:, i :: ring.nbunch].T + o6).T
     return unfolded_beam
