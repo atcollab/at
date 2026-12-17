@@ -5,13 +5,48 @@
 #include <float.h>
 #include "atvelocity.h"
 #include "atrandom.c"
+#include "atthreading.h"
 #include "tracking_loop.h"
 #ifdef _OPENMP
 #include <string.h>
 #include <omp.h>
 #endif /*_OPENMP*/
 
-#define atPrintf(...) PySys_WriteStdout(__VA_ARGS__)
+static void checkiflost(double *drin, unsigned long np, unsigned long num_elem, uint32_t num_turn,
+        uint32_t *lossTurn, uint32_t *lossElem, bool *lost, double *lossCoords)
+{
+    for (unsigned long c=0; c<np; c++) {/* Loop over particles */
+        if (!lost[c]) {  /* No change if already marked */
+            double *r6 = drin+c*6;
+            for (int n=0; n<6; n++) {
+                if (!isfinite(r6[n]) || ((fabs(r6[n])>LIMIT_AMPLITUDE)&&n<5)) {
+                    if (lossTurn) {
+                        lost[c] = 1;
+                        lossTurn[c] = num_turn;
+                        lossElem[c] = num_elem;
+                        memcpy(lossCoords+6*c,r6,6*sizeof(double));
+                    }
+                    r6[0] = NAN;
+                    r6[1] = 0;
+                    r6[2] = 0;
+                    r6[3] = 0;
+                    r6[4] = 0;
+                    r6[5] = 0;
+                    break;
+                }
+            }
+        }
+    }
+}
+
+static PyObject *python_integrator(PyObject *pyIntegrator, PyArrayObject *rin, PyObject *element, PyObject *kwargs)
+{
+    AT_ALLOW_C_API_DEF
+    AT_ALLOW_C_API
+    PyObject *res = PyObject_CallFunctionObjArgs(pyIntegrator, rin, element, NULL);
+    AT_DISABLE_C_API
+    return res;
+}
 
 PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
     static char *kwlist[] = {
@@ -165,10 +200,10 @@ PyObject *line_pass(PyObject *self, PyObject *args, PyObject *kwargs) {
         lossCoords = PyArray_DATA((PyArrayObject *)pyLossCoords);
     }
 
-    NPY_BEGIN_ALLOW_THREADS
+    AT_BEGIN_ALLOW_THREADS
     status = tracking_loop(rin, drin, drout, num_particles, lattice_data, start_elem, end_elem,
         &param, refpts, num_refpts, lossTurn, lossElem, lost, lossCoords);
-    NPY_END_ALLOW_THREADS
+    AT_END_ALLOW_THREADS
 
     #ifdef _OPENMP
     if ((omp_num_threads > 0) && (num_particles > OMP_PARTICLE_THRESHOLD)) {

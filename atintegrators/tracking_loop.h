@@ -1,37 +1,10 @@
-#ifdef MATLAB_MEX_FILE
-#define NPY_ALLOW_C_API_DEF
-#define NPY_ALLOW_C_API
-#define NPY_DISABLE_C_API
-#endif /* MATLAB_MEX_FILE */
+#ifdef PYAT
+static void checkiflost(double *drin, unsigned long np, unsigned long num_elem, uint32_t num_turn,
+        uint32_t *lossTurn, uint32_t *lossElem, bool *lost, double *lossCoords);
+static PyObject *python_integrator(PyObject *pyIntegrator, PyArrayObject *rin, PyObject *element, PyObject *kwargs);
+#endif /* PYAT */
 
 #define LIMIT_AMPLITUDE		1
-
-static void checkiflost(double *drin, unsigned long np, unsigned long num_elem, uint32_t num_turn,
-        uint32_t *lossTurn, uint32_t *lossElem, bool *lost, double *lossCoords)
-{
-    for (unsigned long c=0; c<np; c++) {/* Loop over particles */
-        if (!lost[c]) {  /* No change if already marked */
-            double *r6 = drin+c*6;
-            for (int n=0; n<6; n++) {
-                if (!isfinite(r6[n]) || ((fabs(r6[n])>LIMIT_AMPLITUDE)&&n<5)) {
-                    if (lossTurn) {
-                        lost[c] = 1;
-                        lossTurn[c] = num_turn;
-                        lossElem[c] = num_elem;
-                        memcpy(lossCoords+6*c,r6,6*sizeof(double));
-                    }
-                    r6[0] = NAN;
-                    r6[1] = 0;
-                    r6[2] = 0;
-                    r6[3] = 0;
-                    r6[4] = 0;
-                    r6[5] = 0;
-                    break;
-                }
-            }
-        }
-    }
-}
 
 static int tracking_loop(
     PyArrayObject *rin,
@@ -90,10 +63,7 @@ static int tracking_loop(
             atVelocityShift(drin, num_particles, 0.5*(*elem_length), param->invbetagamma2);
             /* the actual integrator call */
             if (*pyintegrator) {
-                NPY_ALLOW_C_API_DEF
-                NPY_ALLOW_C_API
-                PyObject *res = PyObject_CallFunctionObjArgs(*pyintegrator, rin, *element, NULL);
-                NPY_DISABLE_C_API
+                PyObject *res = python_integrator(*pyintegrator, rin, *element, NULL);
                 if (!res) return 0;       /* trackFunction failed */
                 Py_DECREF(res);
             }
