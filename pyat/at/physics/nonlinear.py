@@ -147,7 +147,7 @@ def detuning(
     q_dx, _ = np.modf(q_dx * ring4d.periodicity)
     q_dy, _ = np.modf(q_dy * ring4d.periodicity)
 
-    def _check_coupling(q_arr, minQ_res_sep=minQ_res_sep):     
+    def _check_coupling(q_arr):     
         check_sum = np.any(np.abs(q_arr[:,0] + q_arr[:,1]) < minQ_res_sep)
         check_diff = np.any(np.abs(q_arr[:,0] - q_arr[:,1]) < minQ_res_sep)
 
