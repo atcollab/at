@@ -352,10 +352,6 @@ def lattice_track(
         end_elem (int):         End tracking at the specified element (exclusive).
           When end_elem is different from the number of lattice elements,
           :pycode:`nturns=1` is required. Default number of elements.
-        unfold_beam (bool): Internal beam folding activate, this
-          assumes the input particles are in bucket 0, works only
-          if all bucket see the same RF Voltage.
-          Default: :py:obj:`True`
 
     The following keyword arguments overload the lattice values
 
@@ -365,6 +361,11 @@ def lattice_track(
           Default: :code:`lattice.particle` if existing,
           otherwise :code:`Particle('relativistic')`
         energy (Optiona[float]): lattice energy. Default 0.
+        unfold_beam (bool): Internal beam folding activate, this
+          assumes the input particles are in bucket 0, works only
+          if all bucket see the same RF Voltage.
+          Default: :py:obj:`True`
+          Tracking with collective elements requires ``periodicity=1``.
 
     If *energy* is not available, relativistic tracking if forced,
     *rest_energy* is ignored.

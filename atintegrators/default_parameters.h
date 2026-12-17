@@ -3,7 +3,9 @@
 static void default_parameters(struct parameters *param, double default_energy, pcg32_random_t *common_rng, pcg32_random_t *thread_rng)
 /* Fill the param structure with default values */
 {
-    static double zeros[1] = {0.0};
+    static double default_bunch_spos[1] = {0.0};
+    static double default_bunch_currents[1] = {0.0};
+    static double default_fillpattern[1] = {1.0};
 
     param->nturn = 0;
     param->num_turns = 0;
@@ -17,11 +19,11 @@ static void default_parameters(struct parameters *param, double default_energy, 
     param->invbetagamma2 = 0.0;
     param->beam_current = 0.0;
     param->nbunch = 1;
-    param->bunch_spos = zeros;
-    param->bunch_currents = zeros;
+    param->bunch_spos = default_bunch_spos;
+    param->bunch_currents = default_bunch_currents;
     param->common_rng=common_rng;
     param->thread_rng=thread_rng;
     param->bdiff = NULL;
-    param->fillpattern = zeros;
+    param->fillpattern = default_fillpattern;
     param->harmonic_number = 1;
 }
