@@ -16,15 +16,25 @@ void Matrix66Pass(double *r, const double *M66, const double *M6,
         const double *T1, const double *T2,
         const double *R1, const double *R2, int num_particles)
 {
+    /* Combine all the steps into one affine map r -> A*r + b, computed once:
+       A = R2*M66*R1,  b = R2*(M66*R1*T1 + M6) + T2 */
+    double A[36], b[6];
+    int i;
+    for (i=0; i<36; i++) A[i] = (R1 != NULL) ? R1[i] : M66[i];
+    if (R1 != NULL) ATmultmm(M66, A);
+    if (R2 != NULL) ATmultmm(R2, A);
+    for (i=0; i<6; i++) b[i] = (T1 != NULL) ? T1[i] : 0.0;
+    if (R1 != NULL) ATmultmv(b, R1);
+    ATmultmv(b, M66);
+    if (M6 != NULL) ATaddvv(b, M6);
+    if (R2 != NULL) ATmultmv(b, R2);
+    if (T2 != NULL) ATaddvv(b, T2);
+
     for (int c = 0; c<num_particles; c++) {	/*Loop over particles  */
         double *r6 = r+c*6;
         if (!atIsNaN(r6[0])) {
-            if (T1 != NULL) ATaddvv(r6, T1);
-            if (R1 != NULL) ATmultmv(r6, R1);
-            ATmultmv(r6, M66);
-            if (M6 != NULL) ATaddvv(r6, M6);
-            if (R2 != NULL) ATmultmv(r6, R2);
-            if (T2 != NULL) ATaddvv(r6, T2);
+            ATmultmv(r6, A);
+            ATaddvv(r6, b);
         }
     }
 }
