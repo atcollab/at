@@ -30,6 +30,10 @@ CLASSES = {
         AT_DIR / "lattice" / "elements" / "element_object.py",
         set(),
     ),
+    "Dipole": (
+        AT_DIR / "lattice" / "elements" / "magnet_elements.py",
+        set(),
+    ),
     "ResponseMatrix": (
         AT_DIR / "latticetools" / "response_matrix.py",
         set(),

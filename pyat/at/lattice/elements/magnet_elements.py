@@ -46,7 +46,7 @@ import contextlib
 import warnings
 from collections.abc import Callable
 from math import tan, atan
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -557,6 +557,15 @@ class Dipole(Radiative, Multipole):
         "FringeBendExit",
         "FringeQuadExit",
     ]
+
+    if TYPE_CHECKING:
+        # Methods attached to Dipole at import time by other modules
+        # ("Dipole.xxx = xxx"). They are declared here only for static
+        # analysis tools (IDE completion, type checkers). Keep it in sync when
+        # attaching new methods to Dipole.
+
+        # at.lattice.elements.rectangular_bend
+        from .rectangular_bend import rbendtune  # noqa: PLC0415
 
     DefaultOrder = 1
 
