@@ -22,6 +22,7 @@ def tunes_vs_amp(
     dim: int = 0,
     nturns: int = 512,
     dp: float = None,
+    minQ_res_sep: float = 1e-3,
     **kwargs,
 ) -> np.ndarray:
     r"""Generates a range of tunes for varying x, y, or z amplitudes.
@@ -40,6 +41,9 @@ def tunes_vs_amp(
         fmax:               Upper bound for tune
         hann:               Turn on Hanning window. Default: :py:obj:`False`
 
+        minQ_res_sep:       In the presence of coupling, this function becomes
+                            innaccurate. This is the minimum tune distance from
+                            a coupling resonance before a warning is thrown. 
     Returns:
         tunes (ndarray):    Array of tunes qx, qy with shape (len(amp), 2)
     """
@@ -79,7 +83,13 @@ def tunes_vs_amp(
         qx = get_tunes_harmonic(partx, **kwargs)
         qy = get_tunes_harmonic(party, **kwargs)
         tunes = np.vstack((qx, qy)).T
+        
+    check_sum = np.any(np.abs(qx + qy) < minQ_res_sep)
+    check_diff = np.any(np.abs(qx - qy) < minQ_res_sep)
 
+    if check_sum or check_diff:
+        msg = f"Approaching a coupling resonance, detuning values may be innaccurate"
+        warnings.warn(AtWarning(msg), stacklevel=1)
     return np.array(tunes)
 
 
