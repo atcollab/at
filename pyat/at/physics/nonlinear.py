@@ -79,7 +79,7 @@ def tunes_vs_amp(
         qx = get_tunes_harmonic(partx, **kwargs)
         qy = get_tunes_harmonic(party, **kwargs)
         tunes = np.vstack((qx, qy)).T
-        
+
     return np.array(tunes)
 
 
@@ -117,8 +117,8 @@ def detuning(
         minQ_res_sep:  In the presence of coupling, the fitting of the
                        detuning coefficients can become innaccurate.
                        This is the minimum tune distance from
-                       a coupling resonance before a warning is thrown. 
-                       
+                       a coupling resonance before a warning is thrown.
+
     Returns:
         q0 (ndarray): qx, qy from horizontal and vertical amplitude scans.
                       Fit results with shape (2, 2). Only the fractional part
@@ -147,17 +147,19 @@ def detuning(
     q_dx, _ = np.modf(q_dx * ring4d.periodicity)
     q_dy, _ = np.modf(q_dy * ring4d.periodicity)
 
-    def _check_coupling(q_arr):     
-        check_sum = np.any(np.abs(q_arr[:,0] + q_arr[:,1]) < minQ_res_sep)
-        check_diff = np.any(np.abs(q_arr[:,0] - q_arr[:,1]) < minQ_res_sep)
+    def _check_coupling(q_arr):
+        check_sum = np.any(np.abs(q_arr[:, 0] + q_arr[:, 1]) < minQ_res_sep)
+        check_diff = np.any(np.abs(q_arr[:, 0] - q_arr[:, 1]) < minQ_res_sep)
 
         if check_sum or check_diff:
-            msg = f"Approaching a coupling resonance, detuning values may be innaccurate"
+            msg = (
+                f"Approaching a coupling resonance, detuning values may be innaccurate"
+            )
             warnings.warn(AtWarning(msg), stacklevel=1)
-        
+
     _check_coupling(q_dx)
     _check_coupling(q_dy)
-    
+
     idx = np.isfinite(q_dx[:, 0]) & np.isfinite(q_dx[:, 1])
     idy = np.isfinite(q_dy[:, 0]) & np.isfinite(q_dy[:, 1])
 
