@@ -58,29 +58,43 @@ def disable_varelem(ring):
     """Function to disable collective effects elements."""
     refs = variable_refs(ring)
     if sum(refs) > 0:
-        ring = set_value_refpts(ring, refs, 'PassMethod',
-                                'IdentityPass', copy=True)
+        ring = set_value_refpts(ring, refs, "PassMethod", "IdentityPass", copy=True)
         # Beam loading cavities keep their nominal RF kick
         for elem in refpts_iterator(ring, refs):
             if isinstance(elem, elements.RFCavity):
-                elem.PassMethod = 'RFCavityPass'
+                elem.PassMethod = "RFCavityPass"
     return ring
+
+
+def _get_bunch_config(lattice, unfoldbeam):
+    """Function to get the bunch configuration."""
+    nbunch = getattr(lattice, "nbunch", 1)
+    bunch_currents = getattr(lattice, "bunch_currents", np.zeros(1))
+    if unfoldbeam:
+        bunch_spos = getattr(lattice, "bunch_spos", np.zeros(1))
+    else:
+        bunch_spos = np.zeros(len(bunch_currents))
+    return nbunch, bunch_spos, bunch_currents
 
 
 def initialize_lpass(lattice: Iterable[Element], nturns: int, kwargs) -> list[Element]:
     """Function to initialize keyword arguments for lattice tracking."""
-    periodicity = getattr(lattice, "periodicity", 1)
     if not isinstance(lattice, list):
         lattice = list(lattice)
+    periodicity = getattr(lattice, "periodicity", 1)
     if periodicity != 1 and any(e.is_collective for e in lattice):
         msg = "Tracking with collective effects requires periodicity=1"
         raise AtError(msg)
-    unfoldbeam = kwargs.pop('unfold_beam', True)
+    unfoldbeam = kwargs.pop("unfold_beam", True)
     nbunch, bspos, bcurrents = _get_bunch_config(lattice, unfoldbeam)
-    harmonic_number = getattr(lattice, 'harmonic_number', 1)
-    fillpattern = getattr(lattice, 'fillpattern', numpy.zeros(harmonic_number))
-    kwargs.update(bunch_currents=bcurrents, bunch_spos=bspos,
-                  harmonic_number=harmonic_number, fillpattern=fillpattern)
+    harmonic_number = getattr(lattice, "harmonic_number", 1)
+    fillpattern = getattr(lattice, "fillpattern", np.zeros(harmonic_number))
+    kwargs.update(
+        bunch_currents=bcurrents,
+        bunch_spos=bspos,
+        harmonic_number=harmonic_number,
+        fillpattern=fillpattern,
+    )
     no_bm = _set_beam_monitors(lattice, nbunch, nturns)
     kwargs["keep_lattice"] = kwargs.get("keep_lattice", False) and no_bm
     return lattice
@@ -168,8 +182,9 @@ def get_bunches_std_mean(
       Lists of ndarray containing the 6D standard deviation
       and center of mass (std, mean)
     """
-    bunches = [b[:, ~np.isnan(b[0])]
-               for b in get_bunches(r_in, nbunch, selected_bunches)]
+    bunches = [
+        b[:, ~np.isnan(b[0])] for b in get_bunches(r_in, nbunch, selected_bunches)
+    ]
     std = [np.std(b, axis=1) for b in bunches]
     mean = [np.mean(b, axis=1) for b in bunches]
     return std, mean

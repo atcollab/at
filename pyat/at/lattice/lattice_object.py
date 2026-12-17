@@ -351,9 +351,7 @@ class Lattice(list[Element]):
         kwargs.setdefault("name", "")
         periodicity = kwargs.setdefault("periodicity", 1)
         kwargs.setdefault("particle", kwargs.pop("_particle", Particle()))
-        self._beam_current = kwargs.pop(
-            "beam_current", kwargs.pop("_beam_current", 0.0)
-        )
+        kwargs.setdefault("beam_current", kwargs.pop("_beam_current", 0.0))
         # Remove temporary keywords
         frequency: float = kwargs.pop("_frequency", 0.0)
         cell_length: float = kwargs.pop("_length", 0.0)

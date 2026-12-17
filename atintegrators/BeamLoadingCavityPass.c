@@ -479,7 +479,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     energy = atEnergy(Param->energy, Elem->Energy); check_error();
 
     if (num_particles > 0) {
-        double beta = 1.0/sqrt(1.0 + Param->invbetagamma2);
         if (num_particles<Param->nbunch) {
             atError("Number of particles has to be greater or equal to the number of bunches."); check_error();
         } else if (num_particles%Param->nbunch!=0) {
@@ -496,6 +495,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         atError("Beam loading module not implemented in Windows."); check_error();
         #endif
 
+        double beta = 1.0/sqrt(1.0 + Param->invbetagamma2);
         BeamLoadingCavityPass(r_in,num_particles,Param->nbunch,Param->bunch_spos,
                           Param->bunch_currents, Param->fillpattern, rl,
                           nturn, energy, Param->rest_energy, Param->charge, Param->harmonic_number, Param->nturn,
