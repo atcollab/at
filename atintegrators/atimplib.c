@@ -77,7 +77,7 @@ static void getbounds(double *r_in, int nbunch, int num_particles, double *smin,
         /*First find the min and the max of the distribution*/
         for (i=0;i<num_particles;i++) {
             rtmp = r_in+i*6;
-            ib = i%nbunch
+            ib = i%nbunch;
             if (!atIsNaN(rtmp[0])) {
                 register double ct = rtmp[5];
                 if (ct>smax[ib]) smax[ib] = ct;
