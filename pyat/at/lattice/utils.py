@@ -43,7 +43,7 @@ from typing import Union
 
 # Necessary for type aliases in python <= 3.8 :
 # from collections.abc import Callable, Sequence, Iterator
-from typing import Callable, Sequence, Iterator, Type
+from typing import Callable, Sequence, Iterator, Type, TypeVar, overload
 
 import numpy
 import numpy.typing as npt
@@ -91,6 +91,7 @@ class RefptsCode(Enum):
 
 
 ElementFilter = Callable[[Element], bool]
+_E = TypeVar("_E", bound=Element)
 BoolRefpts = npt.NDArray[bool]
 Uint32Refpts = npt.NDArray[numpy.uint32]
 RefIndex = Union[None, int, Sequence[int], bool, Sequence[bool], RefptsCode]
@@ -664,6 +665,27 @@ def checkname(pattern: str, regex: bool = False) -> ElementFilter:
         return functools.partial(_chkpattern, pattern)
 
 
+# The type of the selected elements is known when refpts is an Element class or an
+# Element instance. typing.overload declares this to static tools (IDEs, type
+# checkers); it has no effect at runtime.
+@overload
+def refpts_iterator(
+    ring: Sequence[Element], refpts: type[_E], regex: bool = False
+) -> Iterator[_E]: ...
+
+
+@overload
+def refpts_iterator(
+    ring: Sequence[Element], refpts: _E, regex: bool = False
+) -> Iterator[_E]: ...
+
+
+@overload
+def refpts_iterator(
+    ring: Sequence[Element], refpts: Refpts, regex: bool = False
+) -> Iterator[Element]: ...
+
+
 def refpts_iterator(
     ring: Sequence[Element], refpts: Refpts, regex: bool = False
 ) -> Iterator[Element]:
@@ -793,8 +815,30 @@ def _refcount(
     return len(list(filter(checkfun, ring)))
 
 
+# The type of the selected elements is known when refpts is an Element class or an
+# Element instance (see refpts_iterator).
+@overload
+def get_elements(
+    ring: Sequence[Element], refpts: type[_E], regex: bool = False
+) -> list[_E]: ...
+
+
+@overload
+def get_elements(
+    ring: Sequence[Element], refpts: _E, regex: bool = False
+) -> list[_E]: ...
+
+
+@overload
+def get_elements(
+    ring: Sequence[Element], refpts: Refpts, regex: bool = False
+) -> list[Element]: ...
+
+
 # noinspection PyUnusedLocal,PyIncorrectDocstring
-def get_elements(ring: Sequence[Element], refpts: Refpts, regex: bool = False) -> list:
+def get_elements(
+    ring: Sequence[Element], refpts: Refpts, regex: bool = False
+) -> list[Element]:
     r"""Returns a list of elements selected by *key*.
 
     Deprecated: :pycode:`get_elements(ring, refpts)` is :pycode:`ring[refpts]`
