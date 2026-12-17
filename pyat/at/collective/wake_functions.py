@@ -17,6 +17,9 @@ def convolve_wakefun(srange, w, sigs, gauss_sigma=10):
         return ampl * expon
 
     ds = numpy.diff(srange)[-1]
+    if not numpy.allclose(numpy.diff(srange), ds):
+        msg = "srange must be uniformly spaced"
+        raise ValueError(msg)
     s_gauss = numpy.arange(-gauss_sigma*sigs, gauss_sigma*sigs+1e-15, ds)
     gauss = _gauss(s_gauss)
 
@@ -69,15 +72,15 @@ def transverse_resonator_wf(srange, frequency, qfactor, rshunt,
     omegabar = numpy.sqrt(numpy.abs(omega**2 - alpha**2))
     dt = -srange/(beta * clight)
     if qfactor > 0.5:
-        wake = (-(numpy.sign(dt) - 1) * yokoya_factor * rshunt * omega**2 /
+        wake = (-(numpy.sign(dt) - 1) / 2 * yokoya_factor * rshunt * omega**2 /
                 (qfactor * omegabar) *
                 numpy.exp(alpha*dt) * numpy.sin(omegabar*dt))
     elif qfactor == 0.5:
-        wake = (-(numpy.sign(dt) - 1) * yokoya_factor * rshunt * omega**2 /
+        wake = (-(numpy.sign(dt) - 1) / 2 * yokoya_factor * rshunt * omega**2 /
                 qfactor *
                 numpy.exp(alpha * dt) * dt)
     else:
-        wake = (-(numpy.sign(dt) - 1) * yokoya_factor * rshunt * omega**2 /
+        wake = (-(numpy.sign(dt) - 1) / 2 * yokoya_factor * rshunt * omega**2 /
                 (qfactor * omegabar) *
                 numpy.exp(alpha*dt) * numpy.sinh(omegabar*dt))
     return wake

@@ -90,7 +90,7 @@ def test_lattice_string_ordering():
     assert latstr.startswith(
         "Lattice(<1 elements>, name='lat', "
         "energy=5, particle=Particle('relativistic'), "
-        "periodicity=1, beam_current=0.0, nbunch=0"
+        "periodicity=1, beam_current=0.0, nbunch=1"
     )
     assert latstr.endswith("attr2=3)")
 
@@ -99,7 +99,7 @@ def test_lattice_string_ordering():
         "Lattice([Drift('D0', 1.0, attr1=array(0))], "
         "name='lat', "
         "energy=5, particle=Particle('relativistic'), "
-        "periodicity=1, beam_current=0.0, nbunch=0"
+        "periodicity=1, beam_current=0.0, nbunch=1"
     )
     assert latrepr.endswith("attr2=3)")
 

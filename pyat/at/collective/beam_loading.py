@@ -71,10 +71,12 @@ def add_beamloading(
 
     Keyword Arguments:
         cavpts (Refpts):    refpts of the cavity. If None (default) apply
-                            to all cavity in the ring
+                            to all RFCavity elements of the ring that are
+                            not already beam loading elements
         Nslice (int):       Number of slices per bunch. Default: 101
         Nturns (int):       Number of turn for the wake field. Default: 1
-        ZCuts:              Limits for fixed slicing, default is adaptive
+        ZCuts:              Limits [ct_min, ct_max] [m] for fixed slicing,
+          relative to the bucket centre. Default: adaptive slicing
         NormFact (float):   Normalization factor
         copy:       If True, returns a shallow copy of ring with new
                     beam loading elements. Otherwise, modify ring in-place
@@ -94,7 +96,11 @@ def add_beamloading(
             ring[ref] = elem
 
     if cavpts is None:
-        cavpts = ring.get_refpts(RFCavity)
+        cavpts = [
+            i
+            for i in ring.get_refpts(RFCavity)
+            if not isinstance(ring[i], BeamLoadingElement)
+        ]
     else:
         cavpts = uint32_refpts(cavpts, len(ring))
     qfactor = np.broadcast_to(qfactor, (len(cavpts),))
@@ -107,6 +113,9 @@ def add_beamloading(
             raise TypeError(
                 "Beam loading can only be assigned" + "to an RFCavity element"
             )
+        if isinstance(cav, BeamLoadingElement):
+            msg = f"Beam loading already assigned to element {ref}"
+            raise TypeError(msg)
         new_elems.append(
             BeamLoadingElement.build_from_cav(cav, ring, qf, rs, be, **kwargs)
         )
@@ -165,6 +174,7 @@ class BeamLoadingElement(RFCavity, Collective):
     """
 
     default_pass = {False: "DriftPass", True: "BeamLoadingCavityPass"}
+    _SETPOINT_ATTRIBUTES = ("Voltage", "Frequency", "TimeLag", "detune")
     _conversions = dict(
         RFCavity._conversions,
         Rshunt=float,
@@ -177,7 +187,6 @@ class BeamLoadingElement(RFCavity, Collective):
         FF=bool,
         OpenLoop=bool,
         _beta=float,
-        _wakefact=float,
         _nslice=int,
         ZCuts=lambda v: _array(v),
         _cavitymode=int,
@@ -231,7 +240,8 @@ class BeamLoadingElement(RFCavity, Collective):
         Keyword Arguments:
             Nslice (int):       Number of slices per bunch. Default: 101
             Nturns (int):       Number of turn for the wake field. Default: 1
-            ZCuts:              Limits for fixed slicing, default is adaptive
+            ZCuts:              Limits [ct_min, ct_max] [m] for fixed slicing,
+              relative to the bucket centre. Default: adaptive slicing
             NormFact (float):   Normalization factor
 
             SystemHarmonic (float): Used to compute the nominal rf frequency
@@ -322,7 +332,6 @@ class BeamLoadingElement(RFCavity, Collective):
         self.Qfactor_unloaded = qfactor
 
         # Initialise wake computation parameters
-        self._wakefact = -ring.circumference / (clight * ring.energy * ring.beta)
         self._nslice = kwargs.pop("Nslice", 101)
         self._nturns = kwargs.pop("Nturns", 1)
         self._turnhistory = None  # Defined here to avoid warning
@@ -389,6 +398,14 @@ class BeamLoadingElement(RFCavity, Collective):
             )
             raise AtError(err_string)
 
+        if self._passive_vset <= 0 and self._cavitymode == 3:
+            err_string = (
+                f"PassiveVoltage ({self._passive_vset} V) must be strictly positive. "
+                "It is the amplitude of the beam induced voltage, the "
+                "polarity is given by the sign of detune."
+            )
+            raise AtError(err_string)
+
         # Check that the cavity frequency provided is SystemHarmonic * ring.rf_frequency
         check_frequency = np.abs(frequency - self.SystemHarmonic * ring.rf_frequency)
         if check_frequency > 1.0:  # 1 Hz is the limit for the float check
@@ -407,48 +424,23 @@ class BeamLoadingElement(RFCavity, Collective):
         self._vbeam_buffer = np.zeros(1)
         self._vbunch_buffer = np.zeros(1)
 
+        # ts says where the beam will be. Is either provided or computed.
+        ts = kwargs.pop("ts", None)
+
         super().__init__(
             family_name, length, voltage, frequency, harmonic_number, energy, **kwargs
         )
 
-        # ts says where the beam will be. Is either provided or computed.
-        ts = kwargs.pop("ts", None)
         if ts is None:
             _, ts = get_timelag_fromU0(ring)
         self._ts = ts
-
-        # this one has to come after the super in order to properly initialise
-        cavity_voltage = self.Voltage
-        if self._cavitymode == 3:
-            cavity_voltage = self._passive_vset
-
-        # phis must be defined in such a way that the beam loading compensation
-        # works for any value of TimeLag.
-        self._phis = (
-            2
-            * np.pi
-            * self.Frequency
-            * (-self._ts - self.TimeLag)
-            / (self._beta * clight)
-        )
-        if ring.particle.charge > 0.0:
-            self._phis += np.pi
-
-        # The below is needed because atan2 returns phases between -pi and pi
-        # this prevents a setpoint being provided that is impossible
-        # to achieve
-        while self._phis < -np.pi:
-            self._phis += 2 * np.pi
-        while self._phis > np.pi:
-            self._phis -= 2 * np.pi
+        self._charge = ring.particle.charge
 
         # Initlise some parameters needed
         self._vbeam_phasor = np.zeros(2)
         self._vbeam = np.zeros(2)
         self._vgen = np.zeros(3)
 
-        # Here we define the cavity setpoints, finally
-        self._vcav = np.array([cavity_voltage, self._phis])
         self.clear_history(ring=ring)
 
         # these big chaps are all for the memory assignment in C
@@ -461,11 +453,44 @@ class BeamLoadingElement(RFCavity, Collective):
     def is_compatible(self, other):
         return False
 
+    def __setattr__(self, key, value):
+        super().__setattr__(key, value)
+        if key in self._SETPOINT_ATTRIBUTES and "_bunch_currents" in self.__dict__:
+            self._init_setpoints()
+
+    def _init_setpoints(self):
+        """Compute the cavity setpoints and the initial generator and beam phasors."""
+        cavity_voltage = self.Voltage
+        if self._cavitymode == 3:
+            cavity_voltage = self._passive_vset
+
+        # phis must be defined in such a way that the beam loading compensation
+        # works for any value of TimeLag.
+        phis = (
+            2
+            * np.pi
+            * self.Frequency
+            * (-self._ts - self.TimeLag)
+            / (self._beta * clight)
+        )
+        if self._charge > 0.0:
+            phis += np.pi
+
+        # The below is needed because atan2 returns phases between -pi and pi
+        # this prevents a setpoint being provided that is impossible
+        # to achieve
+        self._phis = np.remainder(phis + np.pi, 2 * np.pi) - np.pi
+        self._vcav = np.array([cavity_voltage, self._phis])
+        self._init_bl_params()
+        self._init_fb_buffers()
+
     def clear_history(self, ring=None):
         if ring is not None:
+            self._nbunch = ring.nbunch
+            self.bunch_spos = ring.bunch_spos
+            self._bunch_currents = ring.bunch_currents
             self._vbunch = np.zeros((self.ring_harmonic_number, 2), order="F")
-            self._init_bl_params(ring)
-            self._init_fb_buffers()
+            self._init_setpoints()
             self._TunerParams = np.array([0.0, 0.0])  # TunerCount and TunerDiff
 
         tl = self._nturns * self._nslice * self._nbunch
@@ -521,22 +546,12 @@ class BeamLoadingElement(RFCavity, Collective):
             )
         )
 
-        # Generator voltage at resonance [V] - Eq. (3.2.2) [1]
-        Vgr = (
-            2
-            * self.CavityBeta ** (1 / 2)
-            / (1 + self.CavityBeta)
-            * (2 * self.Rshunt_unloaded * Pg) ** (1 / 2)
-        )
-
-        # Generator voltage [V]
-        Vg = Vgr * np.cos(psi)
-
         vbr = 2 * current * self.Rshunt
 
         numerator = self.Voltage * np.cos(self._phis) + vbr * np.cos(psi) * np.sin(psi)
 
         denominator = -self.Voltage * np.sin(self._phis) + vbr * np.cos(psi) ** 2
+        Vg = np.sqrt(numerator**2 + denominator**2)
         theta_g = np.arctan2(numerator, denominator) - np.pi / 2
 
         ## This needs checking
@@ -550,8 +565,9 @@ class BeamLoadingElement(RFCavity, Collective):
         """
         return np.array([Vg, theta_g, Pg])
 
-    def _init_bl_params(self, ring):
-        current = ring.beam_current
+    def _init_bl_params(self):
+        bunch_currents = self.NormFact * self._bunch_currents
+        current = np.sum(bunch_currents)
         if (self._cavitymode == 1) and (current > 0.0):
             psi = self._set_optimum_detuning(current)
             if np.isnan(psi):
@@ -567,8 +583,13 @@ class BeamLoadingElement(RFCavity, Collective):
         elif self._cavitymode in {2, 3}:
             vgen = 0
             theta_g = 0
+            resonance_frequency = self.Frequency + self.detune
             psi = np.arctan(
-                2 * self.Qfactor * (1 - self.Frequency / (self.Frequency + self.detune))
+                self.Qfactor
+                * (
+                    resonance_frequency / self.Frequency
+                    - self.Frequency / resonance_frequency
+                )
             )
         else:
             vgen = self.Voltage
@@ -582,9 +603,9 @@ class BeamLoadingElement(RFCavity, Collective):
         omr = 2 * np.pi * self.ResFrequency
         alpha = 1j * omr - omr / (2 * self.Qfactor)
         kloss = self.Rshunt * omr / (2 * self.Qfactor)
-        t0 = ring.circumference / (ring.beta * clight)
-        tb = ring.bunch_spos / (ring.beta * clight)
-        jumps = -2 * kloss * ring.bunch_currents * t0
+        t0 = self.circumference / (self._beta * clight)
+        tb = (self.bunch_spos - self._ts) / (self._beta * clight)
+        jumps = -2 * kloss * bunch_currents * t0
         vbp_complex = np.sum(jumps * np.exp(alpha * (t0 - tb))) / (
             1 - np.exp(alpha * t0)
         )
@@ -779,7 +800,8 @@ class BeamLoadingElement(RFCavity, Collective):
         Keyword Arguments:
             Nslice (int):       Number of slices per bunch. Default: 101
             Nturns (int):       Number of turn for the wake field. Default: 1
-            ZCuts:              Limits for fixed slicing, default is adaptive
+            ZCuts:              Limits [ct_min, ct_max] [m] for fixed slicing,
+              relative to the bucket centre. Default: adaptive slicing
             NormFact (float):   Normalization factor
             cavitymode (CavityMode):  type of beam loaded cavity ACTIVE
                 (default) for a cavity with active compensation, or
