@@ -47,6 +47,11 @@ from .geometry import get_geometry
 from .transformation import set_rotation, set_tilt, set_shift
 from ..constants import clight, e_mass
 
+if TYPE_CHECKING:
+    from .cavity_access import Frf
+    from ..load.allfiles import load_lattice
+    from ..load.xtcompat import lattice_from_line
+
 _TWO_PI_ERROR = 1.0e-4
 Filter = Callable[..., Iterable[Element]]
 
@@ -154,7 +159,6 @@ class Lattice(list[Element]):
         from .geometry import get_geometry
         from .transformation import set_rotation, set_tilt, set_shift
         from .cavity_access import (
-            Frf as _Frf,
             get_rf_voltage,
             get_rf_frequency,
             get_rf_timelag,
@@ -172,19 +176,17 @@ class Lattice(list[Element]):
             """Fundamental RF frequency [Hz]."""
 
         @rf_frequency.setter
-        def rf_frequency(self, value: float | _Frf) -> None: ...
+        def rf_frequency(self, value: float | Frf) -> None: ...
 
         # at.latticetools
         from ..latticetools.matching import ring_match as match
 
         # at.load
-        from ..load.allfiles import load_lattice as _load_lattice
         from ..load.allfiles import save_lattice as save
-        from ..load.xtcompat import lattice_from_line as _lattice_from_line
         from ..load.xtcompat import line_from_lattice as to_xtrack
 
-        load = staticmethod(_load_lattice)
-        from_xtrack = staticmethod(_lattice_from_line)
+        load = staticmethod(load_lattice)
+        from_xtrack = staticmethod(lattice_from_line)
 
         # at.tracking
         from ..tracking.track import lattice_track as track

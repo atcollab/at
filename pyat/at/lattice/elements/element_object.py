@@ -35,6 +35,7 @@ class ReferencePoint(Enum):
 if TYPE_CHECKING:
     # Alias used where the name "ReferencePoint" is shadowed in Element
     _ReferencePoint = ReferencePoint
+    from ...load.xtcompat import element_from_xtrack
 
 
 class _TransFormOptions:
@@ -141,9 +142,8 @@ class Element:
 
         # at.load
         from ...load.xtcompat import element_to_xtrack as to_xtrack
-        from ...load.xtcompat import element_from_xtrack as _element_from_xtrack
 
-        from_xtrack = staticmethod(_element_from_xtrack)
+        from_xtrack = staticmethod(element_from_xtrack)
 
     def __init__(self, family_name: str, **kwargs):
         """
