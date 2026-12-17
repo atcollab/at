@@ -105,6 +105,7 @@ from collections.abc import (
 )
 from contextlib import suppress, contextmanager
 from operator import itemgetter, attrgetter
+from typing import SupportsIndex, overload
 
 import numpy as np
 import numpy.typing as npt
@@ -691,12 +692,21 @@ class CustomVariable(VariableBase):
         self.setfun(value, *self.args, **self.kwargs)
 
 
-class VariableList(list):
+class VariableList(list[VariableBase]):
     """Container for Variable objects.
 
     :py:class:`VariableList` supports all :py:class:`list` methods, like
     appending, insertion or concatenation with the "+" operator.
     """
+
+    # The return type depends on the key: an integer gives a Variable, a slice gives a
+    # VariableList. typing.overload declares this to static tools (IDEs, type
+    # checkers); it has no effect at runtime.
+    @overload
+    def __getitem__(self, index: SupportsIndex) -> VariableBase: ...
+
+    @overload
+    def __getitem__(self, index: slice) -> VariableList: ...
 
     def __getitem__(self, index):
         if isinstance(index, slice):
@@ -704,7 +714,7 @@ class VariableList(list):
         else:
             return super().__getitem__(index)
 
-    def get(self, **getkw) -> Sequence[float]:
+    def get(self, **getkw) -> npt.NDArray[float]:
         r"""Get the current values of Variables.
 
         Keyword Args:
@@ -766,7 +776,9 @@ class VariableList(list):
         return f"{VariableBase._header()}\n{values}"
 
     @contextmanager
-    def restore(self, initial: bool = False, **setkw):
+    def restore(
+        self, initial: bool = False, **setkw
+    ) -> Generator[None, None, None]:
         r"""Context manager that saves and restore the variable list.
 
         The value of the :py:class:`VariableList` is initially saved, and then restored

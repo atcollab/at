@@ -378,6 +378,9 @@ class Lattice(list[Element]):
         except ValueError:
             self.set_fillpattern()
 
+    # The return type depends on the key: an integer gives an Element, anything else
+    # (slice, refpts...) gives a Lattice. typing.overload declares this to static tools
+    # (IDEs, type checkers); it has no effect at runtime.
     @overload
     def __getitem__(self, key: SupportsIndex) -> Element: ...
 

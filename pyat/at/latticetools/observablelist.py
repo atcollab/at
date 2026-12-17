@@ -29,7 +29,7 @@ __all__ = [
 
 from collections.abc import Iterable, Iterator
 from functools import reduce
-from typing import ClassVar, Any
+from typing import ClassVar, Any, SupportsIndex, overload
 import contextlib
 
 import numpy as np
@@ -83,7 +83,7 @@ class _ObsResults(tuple):
         return repr(tuple(super().__iter__()))
 
 
-class ObservableList(list):
+class ObservableList(list[Observable]):
     """Handles a list of Observables to be evaluated together.
 
     :py:class:`ObservableList` supports all the :py:class:`list` methods, like
@@ -256,13 +256,22 @@ class ObservableList(list):
             self.matrixrefs = matrixrefs
             self.emitrefs = emitrefs
 
+    # The return type depends on the key: an integer gives an Observable, a slice gives
+    # an ObservableList. typing.overload declares this to static tools (IDEs, type
+    # checkers); it has no effect at runtime.
+    @overload
+    def __getitem__(self, index: SupportsIndex) -> Observable: ...
+
+    @overload
+    def __getitem__(self, index: slice) -> ObservableList: ...
+
     def __getitem__(self, index):
         if isinstance(index, slice):
             return type(self)(super().__getitem__(index), **self.eval_kw)
         else:
             return super().__getitem__(index)
 
-    def __iadd__(self, other: ObservableList):
+    def __iadd__(self, other: ObservableList) -> ObservableList:
         if not isinstance(other, ObservableList):
             msg = f"Cannot add a {type(other)} to an ObservableList."
             raise TypeError(msg)
@@ -289,7 +298,7 @@ class ObservableList(list):
             self.eval_kw |= obsiter.eval_kw
         super().extend(obsiter)
 
-    def insert(self, index: int, obs: Observable):
+    def insert(self, index: SupportsIndex, obs: Observable):
         """Insert Observable before index."""
         if not isinstance(obs, Observable):
             msg = f"Cannot insert a {type(obs)} to an ObservableList."
@@ -556,7 +565,7 @@ class ObservableList(list):
         return all(obs.check() for obs in self)
 
     @property
-    def axis_label(self):
+    def axis_label(self) -> str:
         """y-axis label combining the axis_label of all observables (read only)."""
         labs = {obs.axis_label for obs in self if obs.axis_label is not None}
         return ", ".join(labs)
@@ -565,7 +574,7 @@ class ObservableList(list):
     def exclude(self, obsname: str, excluded: Refpts):
         """Set the excluded mask on the selected observable."""
         for obs in self:
-            if obs.name == obsname:
+            if obs.name == obsname and isinstance(obs, ElementObservable):
                 obs._excluded = excluded
         self._inited = False
 
@@ -610,7 +619,7 @@ class ObservableList(list):
         """
         return self._collect("_shape", *obsid)
 
-    def get_flat_shape(self, *obsid: str | int):
+    def get_flat_shape(self, *obsid: str | int) -> tuple[int]:
         """Return the shape of the flattened values.
 
         Args:
@@ -771,7 +780,7 @@ class ObservableList(list):
         """
         return self._collect("target", *obsid, err=err)
 
-    def get_flat_targets(self, *obsid: str | int) -> tuple:
+    def get_flat_targets(self, *obsid: str | int) -> npt.NDArray[float]:
         """Return a 1-D array of target values of observables.
 
         Args:
