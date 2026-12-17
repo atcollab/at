@@ -156,10 +156,7 @@ static void slice_bunch(double *r_in,int num_particles,int nslice,int nturns,
                 pslice[i] = ii; 
             }
             else {
-                /* smin <= ct < smax: truncation is floor, and avoids a libm call */
-                ii = (int)((ct-smin[ib])/hz[ib]);
-                if (ii > nslice-1) ii = nslice-1;
-                ii += ib*nslice;
+                ii = (int)fmin(floor((ct-smin[ib])/hz[ib]), nslice-1) + ib*nslice;
                 weight[ii] += 1.0;
                 xpos[ii] += x;
                 ypos[ii] += y;
