@@ -182,8 +182,9 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
             atWarning("Number of particles not a multiple of the number of bunches: uneven bunch load."); check_error();
         }
         double beta = 1.0/sqrt(1.0 + Param->invbetagamma2);
+        double wakefact = -fabs(Param->charge) * Param->RingLength / (C0*Param->energy*beta*beta*beta);
         WakeFieldPass(r_in,num_particles,Param->RingLength,Param->nbunch,Param->bunch_spos,
-                  Param->bunch_currents,Param->fillpattern,Param->harmonic_number,-fabs(Param->charge)*Param->RingLength/(C0*energy*beta*beta*beta),Elem);
+                  Param->bunch_currents,Param->fillpattern,Param->harmonic_number,wakefact,Elem);
     }
     return Elem;
 }

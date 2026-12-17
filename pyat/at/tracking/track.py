@@ -37,7 +37,7 @@ from .catpass import (
     reset_rng,
 )
 from .utils import fortran_align, has_collective, format_results
-from .utils import initialize_lpass, variable_refs
+from .utils import initialize_lpass, disable_varelem
 from ..lattice import AtError, AtWarning, DConstant, random
 from ..lattice import Lattice, Element, Refpts, End
 from ..lattice import get_uint32_index, set_value_refpts
@@ -185,13 +185,8 @@ def _lattice_pass(
     use_gpu: bool = False,
     **kwargs,
 ):
-    varelems = variable_refs(lattice)
     if no_varelem:
-        lattice = set_value_refpts(
-            lattice, varelems, "PassMethod", "IdentityPass", copy=True
-        )
-    elif np.any(varelems):
-        kwargs["keep_lattice"] = False
+        lattice = disable_varelem(lattice)
     if seed is None:
         seed = random.common.integers(0, high=_imax, dtype=int)
     refs = get_uint32_index(lattice, refpts)
