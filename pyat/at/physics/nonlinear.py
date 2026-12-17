@@ -21,7 +21,7 @@ def tunes_vs_amp(
     amp: Sequence[float] | None = None,
     dim: int = 0,
     nturns: int = 512,
-    dp: float = None,
+    dp: float | None = None,
     **kwargs,
 ) -> np.ndarray:
     r"""Generates a range of tunes for varying x, y, or z amplitudes.
@@ -89,7 +89,7 @@ def detuning(
     ym: float = 0.3e-4,
     npoints: int = 3,
     nturns: int = 512,
-    dp: float = None,
+    dp: float | None = None,
     minQ_res_sep: float = 1e-3,
     **kwargs,
 ) -> tuple:
@@ -132,6 +132,17 @@ def detuning(
         q_dy (ndarray): qx, qy tunes as a function of y amplitude (npoints, 2)
                         Only the fractional parts are returned
     """
+
+    def _check_coupling(q_arr):
+        check_sum = np.any(np.abs(q_arr[:, 0] + q_arr[:, 1]) < minQ_res_sep)
+        check_diff = np.any(np.abs(q_arr[:, 0] - q_arr[:, 1]) < minQ_res_sep)
+
+        if check_sum or check_diff:
+            msg = (
+                "Approaching a coupling resonance, detuning values may be innaccurate"
+            )
+            warnings.warn(AtWarning(msg), stacklevel=1)
+
     ring4d = ring.disable_6d(copy=True)
 
     lindata0, *_ = linopt4(ring4d, dp=dp)
@@ -146,16 +157,6 @@ def detuning(
     q_dy = tunes_vs_amp(ring4d, amp=_y, dim=2, nturns=nturns, dp=dp, **kwargs)
     q_dx, _ = np.modf(q_dx * ring4d.periodicity)
     q_dy, _ = np.modf(q_dy * ring4d.periodicity)
-
-    def _check_coupling(q_arr):
-        check_sum = np.any(np.abs(q_arr[:, 0] + q_arr[:, 1]) < minQ_res_sep)
-        check_diff = np.any(np.abs(q_arr[:, 0] - q_arr[:, 1]) < minQ_res_sep)
-
-        if check_sum or check_diff:
-            msg = (
-                f"Approaching a coupling resonance, detuning values may be innaccurate"
-            )
-            warnings.warn(AtWarning(msg), stacklevel=1)
 
     _check_coupling(q_dx)
     _check_coupling(q_dy)
@@ -246,7 +247,7 @@ def gen_detuning_elem(
     qpy: Sequence[float] | None = None,
     detuning_coeff: Sequence[float] | None = None,
     alphac: Sequence[float] | None = None,
-    dp: float = None,
+    dp: float | None = None,
 ) -> DeltaQ:
     """Generates a detuning element.
 
