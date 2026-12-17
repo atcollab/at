@@ -144,7 +144,7 @@ import concurrent.futures
 import abc
 import warnings
 from collections.abc import Sequence, Generator, Callable
-from typing import Any, ClassVar, TypeAlias
+from typing import TYPE_CHECKING, Any, ClassVar, TypeAlias
 from itertools import chain
 from functools import partial
 from contextlib import contextmanager
@@ -444,6 +444,20 @@ class ResponseMatrix(_SvdSolver):
     variables: VariableList  #: List of matrix :py:class:`Variable <.VariableBase>`\ s
     observables: ObservableList  #: List of matrix :py:class:`.Observable`\s
     eval_kw: dict[str, Any]  #: Evaluation keywords
+
+    if TYPE_CHECKING:
+        # Methods attached to ResponseMatrix at import time by other modules
+        # ("ResponseMatrix.xxx = xxx"). They are declared here only for static
+        # analysis tools (IDE completion, type checkers). Keep it in sync when
+        # attaching new methods to ResponseMatrix.
+
+        # at.plot
+        from ..plot.response_matrix import (  # noqa: PLC0415
+            plot_norm,
+            plot_singular_values,
+            plot_obs_analysis,
+            plot_var_analysis,
+        )
 
     def __init__(
         self,

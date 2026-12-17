@@ -30,6 +30,10 @@ CLASSES = {
         AT_DIR / "lattice" / "elements" / "element_object.py",
         set(),
     ),
+    "ResponseMatrix": (
+        AT_DIR / "latticetools" / "response_matrix.py",
+        set(),
+    ),
 }
 
 
