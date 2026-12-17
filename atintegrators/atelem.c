@@ -8,6 +8,7 @@
 #include "atcommon.h"
 #include "attypes.h"
 #include "atconstants.h"
+#include "atthreading.h"
 
 /*----------------------------------------------------*/
 /*            For the integrator code                 */
@@ -224,10 +225,10 @@ typedef PyObject atElem;
 
 static PyObject *error_occurred()
 {
-    NPY_ALLOW_C_API_DEF
-    NPY_ALLOW_C_API
+    AT_ALLOW_C_API_DEF
+    AT_ALLOW_C_API
     PyObject *result = PyErr_Occurred();
-    NPY_DISABLE_C_API
+    AT_DISABLE_C_API
     return result;
 }
 #define check_error() if (error_occurred()) return NULL
@@ -235,12 +236,12 @@ static PyObject *error_occurred()
 /* atError must be followed by a call to check_error() in the main trackFunction */
 static void atError(const char *format, ...)
 {
-    NPY_ALLOW_C_API_DEF
+    AT_ALLOW_C_API_DEF
     va_list args;
     va_start(args, format);
-    NPY_ALLOW_C_API
+    AT_ALLOW_C_API
     PyErr_Format(PyExc_ValueError, format, args);
-    NPY_DISABLE_C_API
+    AT_DISABLE_C_API
     va_end(args);
 }
 
