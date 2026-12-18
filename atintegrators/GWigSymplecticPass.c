@@ -117,8 +117,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         double *r_in, int num_particles, struct parameters *Param)
 
 {
-    double gamma;
-
     if (!Elem) {
         double *R1, *R2, *T1, *T2;
         double *By, *Bx;
@@ -163,12 +161,13 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->T1=T1;
         Elem->T2=T2;
     }
-    gamma = atGamma(Param->energy, Elem->Energy, Param->rest_energy); check_error();
-
-    GWigSymplecticPass(r_in, gamma, atMassRatio(Param->rest_energy), Param->charge, Elem->Length, Elem->Lw, Elem->Bmax,
+if (num_particles > 0) {
+        double gamma = atGamma(Param->energy, Elem->Energy, Param->rest_energy);
+        GWigSymplecticPass(r_in, gamma, atMassRatio(Param->rest_energy), Param->charge, Elem->Length, Elem->Lw, Elem->Bmax,
             Elem->Nstep, Elem->Nmeth, Elem->NHharm, Elem->NVharm,
             Elem->By, Elem->Bx, Elem->T1, Elem->T2, Elem->R1, Elem->R2,
             num_particles);
+    }
     return Elem;
 }
 

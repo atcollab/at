@@ -219,7 +219,7 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                     harmonic_number, circumference);
         compute_kicks_phasor(nslice, nbunch, nturnsw, turnhistory, normfact, vbeam_kicks,
                              freqres, qfactor, rshunt, vbeam_phasor, circumference, energy,
-                             betarel, vbeam_set, vbunch, bunch_spos, ring_harmn, fillpattern, ts);             
+                             betarel, vbeam_set, vbunch, bunch_spos, ring_harmn, fillpattern, ts);
 
         /*apply kicks*/
         for (c=0; c<num_particles; c++) {
@@ -477,28 +477,30 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
 
     }
     energy = atEnergy(Param->energy, Elem->Energy); check_error();
-    double beta = 1.0/sqrt(1.0 + atInvBetaGamma2(energy, Param->rest_energy));
 
-    if(num_particles<Param->nbunch){
-        atError("Number of particles has to be greater or equal to the number of bunches."); check_error();
-    }else if (num_particles%Param->nbunch!=0){
-        atWarning("Number of particles not a multiple of the number of bunches: uneven bunch load."); check_error();
-    }
-    if(Elem->cavitymode==0 || Elem->cavitymode>=4){
-        atError("Unknown cavitymode provided."); check_error();
-    } 
-    if(Elem->fbmode>=3){
-        atError("Unknown fbmode provided."); check_error();
-    } 
+    if (num_particles > 0) {
+        if (num_particles<Param->nbunch) {
+            atError("Number of particles has to be greater or equal to the number of bunches."); check_error();
+        } else if (num_particles%Param->nbunch!=0) {
+            atWarning("Number of particles not a multiple of the number of bunches: uneven bunch load."); check_error();
+        }
+        if (Elem->cavitymode==0 || Elem->cavitymode>=4) {
+            atError("Unknown cavitymode provided."); check_error();
+        }
+        if (Elem->fbmode>=3) {
+            atError("Unknown fbmode provided."); check_error();
+        }
 
-    #ifdef _MSC_VER
-    atError("Beam loading module not implemented in Windows."); check_error();
-    #endif
-    
-    BeamLoadingCavityPass(r_in,num_particles,Param->nbunch,Param->bunch_spos,
-                          Param->bunch_currents, Param->fillpattern, rl, 
+        #ifdef _MSC_VER
+        atError("Beam loading module not implemented in Windows."); check_error();
+        #endif
+
+        double beta = 1.0/sqrt(1.0 + Param->invbetagamma2);
+        BeamLoadingCavityPass(r_in,num_particles,Param->nbunch,Param->bunch_spos,
+                          Param->bunch_currents, Param->fillpattern, rl,
                           nturn, energy, Param->rest_energy, Param->charge, Param->harmonic_number, Param->nturn,
                           beta, -rl/(C0*energy*beta), Elem);
+    }
     return Elem;
 }
 

@@ -92,7 +92,6 @@ void CrabCavityPass(
 ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
 			      double *r_in, int num_particles, struct parameters *Param)
 {
-    double energy, nvx, nvy;
     double PhaseLag, SigPhi, SigVV;
 
     if (!Elem) {
@@ -123,24 +122,25 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->SigPhi=SigPhi;
         Elem->SigVV=SigVV;
     }
-    else {
-        PhaseLag=Elem->PhaseLag;
-        SigPhi=Elem->SigPhi;
-        SigVV=Elem->SigVV;
-    }
-    energy = atEnergy(Param->energy, Elem->Energy); check_error(); check_error();
-    nvx = -Param->charge*Elem->Vx;
-    nvy = -Param->charge*Elem->Vy;
+    if (num_particles > 0) {
+        double PhaseLag=Elem->PhaseLag;
+        double SigPhi=Elem->SigPhi;
+        double SigVV=Elem->SigVV;
+        double energy = atEnergy(Param->energy, Elem->Energy);
+        double invbetagamma2 = atInvBetaGamma2(energy, Param->rest_energy);
+        double nvx = -Param->charge*Elem->Vx/energy;
+        double nvy = -Param->charge*Elem->Vy/energy;
 
-    if (SigPhi > 0.0)
-        PhaseLag += atrandn_r(Param->common_rng, 0.0, SigPhi);
-    if (SigVV > 0.0) {
-        nvx *= atrandn_r(Param->common_rng, 1.0, SigVV);
-        nvy *= atrandn_r(Param->common_rng, 1.0, SigVV);
-    }
+        if (SigPhi > 0.0)
+            PhaseLag += atrandn_r(Param->common_rng, 0.0, SigPhi);
+        if (SigVV > 0.0) {
+            nvx *= atrandn_r(Param->common_rng, 1.0, SigVV);
+            nvy *= atrandn_r(Param->common_rng, 1.0, SigVV);
+        }
 
-    CrabCavityPass(r_in, Elem->Length, nvx/energy, nvy/energy, Elem->Frequency, Elem->HarmNumber,
-        Elem->TimeLag, PhaseLag, Param->nturn, Param->T0, Param->s_coord, atInvBetaGamma2(energy, Param->rest_energy), num_particles);
+        CrabCavityPass(r_in, Elem->Length, nvx, nvy, Elem->Frequency, Elem->HarmNumber,
+        Elem->TimeLag, PhaseLag, Param->nturn, Param->T0, Param->s_coord, invbetagamma2, num_particles);
+    }
     return Elem;
 }
 
@@ -172,10 +172,11 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         /* ALLOCATE memory for the output array of the same size as the input  */
         plhs[0] = mxDuplicateArray(prhs[1]);
         r_in = mxGetDoubles(plhs[0]);
+        double invbetagamma2 = atInvBetaGamma2(Energy, rest_energy);
         nvx = -charge*Voltages[0] / Energy;
         nvy = -charge*Voltages[1] / Energy;
 	    CrabCavityPass(r_in, Length, nvx, nvy, Frequency, HarmNumber, TimeLag, PhaseLag,
-	        0, 0.0, 0.0, atInvBetaGamma2(Energy, rest_energy), num_particles);
+	        0, 0.0, 0.0, invbetagamma2, num_particles);
     }
     else if (nrhs == 0) {
 	    plhs[0] = mxCreateCellMatrix(3,1);
