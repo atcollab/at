@@ -127,14 +127,21 @@ static int atrandp_r(pcg32_random_t* rng, double lamb)
     int pk;
 
     if (lamb<11) {
-        double l = -lamb;
+        /* Inversion of the cumulative distribution technique */
+        double u = atrandd_r(rng);
+        double p, cdf;
         int k = 0;
-        double p = 0;
-        do {
+        /* Fast exit when lamb << 1 */
+        if (u < 1.0 - lamb) return 0;
+        p = exp(-lamb);
+        cdf = p;
+        /* k<=37 for 32 bit rng and lamb<11 */
+        while (u >= cdf) {
             k += 1;
-            p += log(atrandd_r(rng));
-        } while (p>l);
-        pk = k-1;
+            p *= lamb / k;
+            cdf += p;
+        }
+        pk = k;
     }
     else {      /* Gaussian approximation */
         pk = (int)round(atrandn_r(rng, lamb, sqrt(lamb)));
