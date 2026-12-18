@@ -127,14 +127,23 @@ static int atrandp_r(pcg32_random_t* rng, double lamb)
     int pk;
 
     if (lamb<11) {
-        double l = -lamb;
+        /* Inversion of the cumulative distribution: one uniform draw and
+           at most one exp per call (the former product-of-uniforms method
+           needed one log per uniform, i.e. k+1 logs) */
+        double u = atrandd_r(rng);
+        double p, cdf;
         int k = 0;
-        double p = 0;
-        do {
+        /* Fast exit: exp(-lamb) >= 1-lamb, so u < 1-lamb implies k = 0.
+           This avoids exp in most calls when lamb << 1 */
+        if (u < 1.0 - lamb) return 0;
+        p = exp(-lamb);
+        cdf = p;
+        while ((u >= cdf) && (k < 100)) {
             k += 1;
-            p += log(atrandd_r(rng));
-        } while (p>l);
-        pk = k-1;
+            p *= lamb / k;
+            cdf += p;
+        }
+        pk = k;
     }
     else {      /* Gaussian approximation */
         pk = (int)round(atrandn_r(rng, lamb, sqrt(lamb)));
