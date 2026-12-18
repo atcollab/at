@@ -11,7 +11,7 @@ from enum import Enum
 from warnings import warn, filterwarnings
 from pathlib import Path
 from copy import copy, deepcopy
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
 
@@ -30,6 +30,12 @@ class ReferencePoint(Enum):
 
     CENTRE = 0  #: Origin at the centre of the element.
     ENTRANCE = 1  #: Origin at the entrance of the element.
+
+
+if TYPE_CHECKING:
+    # Alias used where the name "ReferencePoint" is shadowed in Element
+    _ReferencePoint = ReferencePoint
+    from ...load.xtcompat import element_from_xtrack
 
 
 class _TransFormOptions:
@@ -112,6 +118,32 @@ class Element:
         "_tilt_frame": "tilt_frame",
         "_referencepoint": "reference",
     }
+
+    if TYPE_CHECKING:
+        # Methods and properties attached to Element at import time by other
+        # modules ("Element.xxx = xxx"). They are declared here only for static
+        # analysis tools (IDE completion, type checkers). Keep it in sync when
+        # attaching new methods to Element.
+
+        # at.lattice.transformation
+        from ..transformation import transform_elem as transform  # noqa: PLC0415
+
+        ReferencePoint: _ReferencePoint  #: Reference point for the transformations
+        dx: float  #: Horizontal translation of the element [m]
+        dy: float  #: Vertical translation of the element [m]
+        dz: float  #: Longitudinal translation of the element [m]
+        tilt: float  #: Rotation of the element around the z axis [rd]
+        pitch: float  #: Rotation of the element around the x axis [rd]
+        yaw: float  #: Rotation of the element around the y axis [rd]
+        tilt_frame: float  #: Tilt of the reference frame [rd]
+
+        # at.tracking
+        from ...tracking.track import element_track as track  # noqa: PLC0415
+
+        # at.load
+        from ...load.xtcompat import element_to_xtrack as to_xtrack  # noqa: PLC0415
+
+        from_xtrack = staticmethod(element_from_xtrack)
 
     def __init__(self, family_name: str, **kwargs):
         """

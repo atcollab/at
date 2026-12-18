@@ -27,7 +27,7 @@ import sys
 import copy
 import math
 
-from typing import Any, SupportsIndex
+from typing import TYPE_CHECKING, Any, SupportsIndex, overload
 from collections.abc import Callable, Iterable, Generator
 import warnings
 import contextlib
@@ -46,6 +46,11 @@ from .utils import refpts_iterator, checktype
 from .geometry import get_geometry
 from .transformation import set_rotation, set_tilt, set_shift
 from ..constants import clight, e_mass
+
+if TYPE_CHECKING:
+    from .cavity_access import Frf
+    from ..load.allfiles import load_lattice
+    from ..load.xtcompat import lattice_from_line
 
 _TWO_PI_ERROR = 1.0e-4
 Filter = Callable[..., Iterable[Element]]
@@ -90,7 +95,7 @@ np.seterr(divide="ignore", invalid="ignore")
 
 
 # noinspection PyAttributeOutsideInit
-class Lattice(list):
+class Lattice(list[Element]):
     """Lattice object.
 
     An AT lattice is a sequence of AT elements. In addition to :py:class:`list`
@@ -133,6 +138,119 @@ class Lattice(list):
     _particle: Particle
     _beam_current: float
     _cell_harmnumber: float
+
+    if TYPE_CHECKING:
+        # Methods and properties attached to Lattice at import time by other
+        # modules ("Lattice.xxx = xxx"). They are declared here only for static
+        # analysis tools (IDE completion, type checkers). Keep it in sync when
+        # attaching new methods to Lattice.
+
+        # at.lattice
+        from .utils import (  # noqa: PLC0415
+            get_uint32_index,
+            get_bool_index,
+            get_elements,
+            get_s_pos,
+            get_value_refpts,
+            set_value_refpts,
+        )
+        from .utils import _refcount as refcount  # noqa: PLC0415
+        from .utils import refpts_iterator as select  # noqa: PLC0415
+        from .geometry import get_geometry  # noqa: PLC0415
+        from .transformation import set_rotation, set_tilt, set_shift  # noqa: PLC0415
+        from .cavity_access import (  # noqa: PLC0415
+            get_rf_voltage,
+            get_rf_frequency,
+            get_rf_timelag,
+            set_rf_voltage,
+            set_rf_frequency,
+            set_rf_timelag,
+            set_cavity,
+        )
+
+        rf_voltage: float  #: RF voltage of the full ring [V]
+        rf_timelag: float  #: Time lag of the fundamental mode [m]
+
+        @property
+        def rf_frequency(self) -> float:
+            """Fundamental RF frequency [Hz]."""
+
+        @rf_frequency.setter
+        def rf_frequency(self, value: float | Frf) -> None: ...
+
+        # at.latticetools
+        from ..latticetools.matching import ring_match as match  # noqa: PLC0415
+
+        # at.load
+        from ..load.allfiles import save_lattice as save  # noqa: PLC0415
+        from ..load.xtcompat import line_from_lattice as to_xtrack  # noqa: PLC0415
+
+        load = staticmethod(load_lattice)
+        from_xtrack = staticmethod(lattice_from_line)
+
+        # at.tracking
+        from ..tracking.track import lattice_track as track  # noqa: PLC0415
+
+        # at.physics
+        from ..physics.linear import (  # noqa: PLC0415
+            linopt,
+            linopt2,
+            linopt4,
+            linopt6,
+            get_optics,
+            avlinopt,
+            get_tune,
+            get_chrom,
+        )
+        from ..physics.matrix import find_m44, find_m66  # noqa: PLC0415
+        from ..physics.orbit import (  # noqa: PLC0415
+            find_sync_orbit,
+            find_orbit,
+            find_orbit4,
+            find_orbit6,
+        )
+        from ..physics.radiation import (  # noqa: PLC0415
+            ohmi_envelope,
+            get_radiation_integrals,
+            tapering,
+        )
+        from ..physics.rdt import get_rdts  # noqa: PLC0415
+        from ..physics.revolution import (  # noqa: PLC0415
+            get_mcf,
+            get_slip_factor,
+            get_revolution_frequency,
+        )
+        from ..physics.energy_loss import get_energy_loss, set_cavity_phase  # noqa: PLC0415
+        from ..physics.ring_parameters import (  # noqa: PLC0415
+            radiation_parameters,
+            envelope_parameters,
+        )
+
+        mcf: float  #: Momentum compaction factor
+        slip_factor: float  #: Slip factor
+        energy_loss: float  #: Energy loss per turn [eV]
+
+        # at.acceptance
+        from ..acceptance.acceptance import (  # noqa: PLC0415
+            get_acceptance,
+            get_horizontal_acceptance,
+            get_vertical_acceptance,
+            get_momentum_acceptance,
+        )
+        from ..acceptance.touschek import (  # noqa: PLC0415
+            get_bunch_length_espread,
+            get_lifetime,
+            get_scattering_rate,
+            get_polarization_scattering_rate,
+        )
+
+        # at.plot
+        from ..plot.specific import plot_beta, plot_trajectory  # noqa: PLC0415
+        from ..plot.standalone import (  # noqa: PLC0415
+            plot_acceptance,
+            plot_geometry,
+            plot_RF_bucket_hamiltonian,
+        )
 
     # noinspection PyUnusedLocal
     def __init__(
@@ -261,6 +379,15 @@ class Lattice(list):
             self.set_fillpattern(getattr(self, "_fillpattern", 1))
         except ValueError:
             self.set_fillpattern()
+
+    # The return type depends on the key: an integer gives an Element, anything else
+    # (slice, refpts...) gives a Lattice. typing.overload declares this to static tools
+    # (IDEs, type checkers); it has no effect at runtime.
+    @overload
+    def __getitem__(self, key: SupportsIndex) -> Element: ...
+
+    @overload
+    def __getitem__(self, key: slice | Refpts) -> Lattice: ...
 
     def __getitem__(self, key):
         try:  # Integer
