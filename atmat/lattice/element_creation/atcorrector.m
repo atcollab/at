@@ -8,6 +8,7 @@ function elem=atcorrector(fname,varargin)
 %  2. LENGTH		length [m]
 %  3. KICK        [hor. kick, vert. kick] [rad]
 %  4. PASSMETHOD  tracking function, defaults to 'CorrectorPass'
+%                'ExactCorrectorPass': exact uniform field, exit slopes tan(KICK)
 %
 %  OUTPUTS
 %  1. ELEM - Structure with the AT element

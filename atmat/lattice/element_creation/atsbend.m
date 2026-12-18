@@ -34,7 +34,7 @@ function elem=atsbend(fname,varargin)
 %  2. Model for BndMPoleSymplectic4Pass (Rad) can be selected with extra
 %            fields
 %
-%       FringeBendEntrance/FringeBendExit = 0,1,2,3
+%       FringeBendEntrance/FringeBendExit = 0,1,2,3,4,5
 %       Version 0 no dipole fringe fields
 %       Version 1 legacy version Brown First Order (K. Brown. A First and Second Order 
 %                  Matrix Theory for the Design of Beam Transport Systems and Charged 
@@ -44,6 +44,9 @@ function elem=atsbend(fname,varargin)
 %                 the Advanced Light Source. London, UK, 1994.)
 %       Version 3 THOMX (Dipole Fringe Field Effects in the ThomX Ring, J. Zhang and 
 %                 A. Loulergue, Proceedings of IPAC2013, Shanghai, China)
+%       Version 4 Forest's exact hard-edge fringe and wedge
+%       Version 5 Hwang-Lindberg nonlinear fringe (elegant EDGE_EFFECTS=4),
+%                 requires FullGap > 0, uses H1, H2 (pole-face curvatures)
 %
 %       FringeQuadEntrance/FringeQuadExit = 0,1,2
 %       Version 0 no quadrupole fringe fields

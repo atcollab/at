@@ -486,7 +486,7 @@ class Multipole(_Radiative, LongElement, ThinMultipole):
     @NumIntKicks.setter
     def NumIntKicks(self, value):
         kicks_per_step = 3 if "4" in self.PassMethod else 7
-        self.NumIntSteps =  (value - 1) // kicks_per_step + 1
+        self.NumIntSteps = (value - 1) // kicks_per_step + 1
 
     def _setter(self, attrname: str) -> Callable[[int, Any], None]:
         def setr(key, value):
@@ -537,8 +537,10 @@ class Dipole(Radiative, Multipole):
         ExitAngle=float,
         FringeInt1=float,
         FringeInt2=float,
-        FringeBendEntrance=lambda v: _int(v, vmin=0, vmax=4),
-        FringeBendExit=lambda v: _int(v, vmin=0, vmax=4),
+        FringeBendEntrance=lambda v: _int(v, vmin=0, vmax=5),
+        FringeBendExit=lambda v: _int(v, vmin=0, vmax=5),
+        H1=float,
+        H2=float,
     )
     _file_classname = "Bend"
     _stacklevel = 7  # Stacklevel for warnings
@@ -549,6 +551,7 @@ class Dipole(Radiative, Multipole):
         "FringeInt1",
         "FringeBendEntrance",
         "FringeQuadEntrance",
+        "H1",
     ]
     _exit_fields = [
         *Multipole._exit_fields,
@@ -556,6 +559,7 @@ class Dipole(Radiative, Multipole):
         "FringeInt2",
         "FringeBendExit",
         "FringeQuadExit",
+        "H2",
     ]
 
     if TYPE_CHECKING:
@@ -612,7 +616,13 @@ class Dipole(Radiative, Multipole):
               3: THOMX
 
               4: Forests's exact wedge (default for exact integrators)
+
+              5: Hwang-Lindberg nonlinear fringe (elegant EDGE_EFFECTS=4),
+              requires a nonzero *FullGap*
             FringeBendExit:     See *FringeBendEntrance*
+            H1:                 Entrance pole-face curvature [m^-1]
+              (FringeBend 5 and E2 integrators)
+            H2:                 Exit pole-face curvature [m^-1]
             FringeQuadEntrance: 0: no fringe field effect (default)
 
               1: Lee-Whiting's thin lens limit formula for all multipole orders
@@ -625,8 +635,8 @@ class Dipole(Radiative, Multipole):
 
         Available PassMethods: :ref:`BndMPoleSymplectic4Pass`,
         :ref:`BendLinearPass`, :ref:`ExactSectorBendPass`,
-        :ref:`ExactRectangularBendPass`, :ref:`ExactRectBendPass`,
-        BndStrMPoleSymplectic4Pass
+        :ref:`ExactCurvilinearBendPass`, :ref:`ExactRectangularBendPass`,
+        :ref:`ExactRectBendPass`, BndStrMPoleSymplectic4Pass
 
         Default PassMethod: :ref:`BndMPoleSymplectic4Pass`
         """
@@ -841,10 +851,18 @@ class Corrector(LongElement):
             FieldScaling:   Scaling factor applied to the magnetic field
               (*KickAngle*)
 
+        Available PassMethods: ``CorrectorPass``, :ref:`ExactCorrectorPass`
+        (exact uniform field, exit slopes tan(*KickAngle*), not split)
+
         Default PassMethod: ``CorrectorPass``
         """
         kwargs.setdefault("PassMethod", "CorrectorPass")
         super().__init__(family_name, length, KickAngle=kick_angle, **kwargs)
+
+    def divide(self, frac) -> list[Element]:
+        if self.PassMethod == "ExactCorrectorPass":
+            return [self]
+        return super().divide(frac)
 
     def _part(self, fr, sumfr):
         pp = super()._part(fr, sumfr)

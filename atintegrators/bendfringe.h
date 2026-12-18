@@ -261,3 +261,72 @@ void bend_fringe(double *r6, double irho, double gK)
     r6[py_] += delta_py;
     r6[ct_] += delta_l;
 }
+
+/*
+ * Hwang-Lindberg nonlinear dipole fringe field (elegant EDGE_EFFECTS=4).
+ * Adapted from elegant (src/csbend.c, dipoleFringeKHwangRLindberg), first
+ * ported to AT by Ihar Lobach.
+ *
+ * Portions of the algorithm and formulas are based on Elegant source code:
+ *   https://github.com/rtsoliday/elegant
+ *
+ * Elegant is copyright (c) 2002 University of Chicago. See
+ * doc/licenseFiles/ElegantLicense.txt for the Elegant license terms.
+ */
+static void bend_fringe_lindberg(double *r6, double irho, double edge_angle, double full_gap,
+        double fint, double pole_curvature, double in_fringe, double *bdiff)
+{
+    if (irho == 0.0) return;
+    double dp1 = 1.0 + r6[delta_];
+    double irho2 = irho*irho;
+    double cos_edge = cos(edge_angle);
+    double sin_edge = sin(edge_angle);
+    double tan_edge = sin_edge / cos_edge;
+    double sec2_edge = 1.0 / (cos_edge*cos_edge);
+    double cos3_edge = cos_edge*cos_edge*cos_edge;
+    double tan2_edge = tan_edge*tan_edge;
+    double tan3_edge = tan2_edge*tan_edge;
+    double x0 = r6[x_], px0 = r6[px_], y0 = r6[y_], py0 = r6[py_];
+    double gap_shift = SQR(full_gap) * 1.6449340668482264 * sec2_edge * irho / dp1;
+    double curvature_kick = -SQR(full_gap) * 9.869604401089358 * SQR(sin_edge) * pole_curvature * irho / (6.0 * cos3_edge);
+    double tan_x2 = (in_fringe < 0.0) ? tan_edge : tan3_edge;
+    double px1 = px0 + tan_edge*irho*x0 + 0.5*sec2_edge*pole_curvature*irho*(x0*x0 - y0*y0)
+        + ((in_fringe < 0.0) ? 0.5*tan_edge*irho2/dp1*y0*y0 - tan3_edge*irho2/dp1*x0*x0
+                             : 0.5*tan3_edge*irho2/dp1*(y0*y0 + x0*x0));
+    double py1 = py0 - tan_edge*irho*y0 + tan_x2*irho2/dp1*x0*y0
+        + full_gap*fint*(1.0 + SQR(sin_edge))*irho2/(dp1*cos3_edge)*y0
+        + (SQR(cos_edge) - 2.0)/(9.0*full_gap*cos3_edge)*irho2*y0*y0*y0
+        - sec2_edge/cos_edge*pole_curvature*irho*x0*y0;
+
+    #ifdef DIFFUSION
+    if (bdiff) {
+        double fringecorr = irho*full_gap*fint*(1.0 + SQR(sin_edge))/cos_edge;
+        bend_wedge_propagate(r6, irho, irho*tan_edge, irho*tan(edge_angle - fringecorr/dp1), fringecorr, bdiff);
+    }
+    #endif /*DIFFUSION*/
+
+    double t1 = 1.0 - in_fringe*0.5*tan2_edge*irho/dp1*x0;
+    double x2 = x0 / t1;
+    double px2 = px1 * t1 * t1;
+    double a = -in_fringe*sec2_edge*irho/dp1;
+    double x3 = x2 + 0.5*a*y0*y0;
+    double py3 = py1 - a*y0*px2;
+    double b = -in_fringe*tan2_edge*irho/dp1;
+    double e = exp(b*x3);
+    double px4 = px2 - b*y0*py3;
+    double x5 = x3 + in_fringe*gap_shift;
+    double kick_potential = irho2*(0.5*full_gap*fint*(1.0 + SQR(sin_edge))/cos3_edge*y0*y0
+        + ((in_fringe < 0.0) ? 0.5*tan_edge*x0*y0*y0 - tan3_edge*x0*x0*x0/3.0
+                             : 0.5*tan3_edge*x0*y0*y0 + tan3_edge*x0*x0*x0/6.0))/dp1;
+    r6[ct_] += (-kick_potential + (1.0 - t1)*x0*px1 + 0.5*a*y0*y0*px2 + b*x3*y0*py3 + in_fringe*gap_shift*px4
+        + ((in_fringe < 0.0) ? gap_shift*tan_edge*irho*x5 : 0.0))/dp1;
+    r6[x_] = x5;
+    r6[px_] = px4 + curvature_kick + ((in_fringe < 0.0) ? -gap_shift*tan_edge*irho : 0.0);
+    r6[y_] = y0 * e;
+    r6[py_] = py3 / e;
+}
+
+#define CHECK_LINDBERG_GAP \
+    if (((FringeBendEntrance == 5) || (FringeBendExit == 5)) && (FullGap == 0.0)) { \
+        atError("FringeBendEntrance/Exit = 5 requires a nonzero FullGap"); check_error(); \
+    }
