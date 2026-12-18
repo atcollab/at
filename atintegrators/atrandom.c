@@ -127,24 +127,16 @@ static int atrandp_r(pcg32_random_t* rng, double lamb)
     int pk;
 
     if (lamb<11) {
-        /* Inversion of the cumulative distribution: one uniform draw and
-           at most one exp per call (the former product-of-uniforms method
-           needed one log per uniform, i.e. k+1 logs) */
+        /* Inversion of the cumulative distribution technique */
         double u = atrandd_r(rng);
         double p, cdf;
         int k = 0;
-        /* Fast exit: exp(-lamb) >= 1-lamb, so u < 1-lamb implies k = 0.
-           This avoids exp in most calls when lamb << 1 */
+        /* Fast exit when lamb << 1 */
         if (u < 1.0 - lamb) return 0;
         p = exp(-lamb);
         cdf = p;
-        /* With the 32-bit uniform of atrandd_r, u <= 1-2^-32 and the loop
-           ends at k <= 37 for lamb < 11: the computed cdf reaches 1 within
-           ~1e-15 (rounding), far above u. The guard k < 100 never triggers
-           here. It is kept for a higher-resolution uniform (e.g. 53 bits),
-           where u could exceed the final rounded value of cdf (about
-           1-1e-15) and the loop would otherwise never end. */
-        while ((u >= cdf) && (k < 100)) {
+        /* k<=37 for 32 bit rng and lamb<11 */
+        while (u >= cdf) {
             k += 1;
             p *= lamb / k;
             cdf += p;

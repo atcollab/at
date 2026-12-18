@@ -471,14 +471,13 @@ static void photon_emission(const double *r_start, double *r6, double SL, double
     double path_length = SL + ds;
 #endif
 
-    /* Deflection angle in the slice: rho = path_length / dtheta.
-       Most slices emit no photon: ec is only computed when needed */
     double dtheta = sqrt(dxp * dxp + dyp * dyp);
-    double ng = cstng * dtheta;    /* = cstng / rho * path_length */
+    double ng = cstng * dtheta;
 
     int nph = atrandp_r(rng, ng);
 
     if (nph > 0) {
+        /* Most slices emit no photon: ec is only computed when needed */
         double cstec = CST1 * mass_ratio * gamma * gamma * energy;
         double ec = cstec * dtheta / path_length;  /* = cstec / rho */
         double dee = 0.0;
