@@ -240,7 +240,7 @@ static void atError(const char *format, ...)
     va_list args;
     va_start(args, format);
     AT_ALLOW_C_API
-    PyErr_Format(PyExc_ValueError, format, args);
+    PyErr_FormatV(PyExc_ValueError, format, args);
     AT_DISABLE_C_API
     va_end(args);
 }
@@ -249,12 +249,12 @@ static void atError(const char *format, ...)
 
 static void atPrintf(const char *format, ...)
 {
-    NPY_ALLOW_C_API_DEF
+    AT_ALLOW_C_API_DEF
     va_list args;
     va_start(args, format);
-    NPY_ALLOW_C_API
+    AT_ALLOW_C_API
     PySys_WriteStdout(format, args);
-    NPY_DISABLE_C_API
+    AT_DISABLE_C_API
     va_end(args);
 }
 // #define atPrintf(...) PySys_WriteStdout(__VA_ARGS__)
@@ -267,7 +267,7 @@ static double atEnergy(double ringenergy, double elemenergy)
         return ringenergy;
     else {
         atError("Energy must be positive. Check lattice or set the track() keyword argument.");
-        return 0.0;   /* Never reached but makes the compiler happy */
+        return 0.0;
     }       
 }
 
@@ -464,7 +464,7 @@ static double atGamma(double ringenergy, double elemenergy, double rest_energy)
 {
     double energy = atEnergy(ringenergy, elemenergy);
     if (rest_energy == 0.0)
-        return 1.0E-9 * energy / __E0;
+        return energy / __E0;
     else
         return energy / rest_energy;
 }
@@ -475,7 +475,7 @@ static double atMassRatio(double rest_energy)
     if (rest_energy == 0.0)
         return 1.0;
     else
-        return 1.0E9 * __E0 / rest_energy;
+        return __E0 / rest_energy;
 }
 
 C_LINK ExportMode struct elem *trackFunction(const atElem *ElemData, struct elem *Elem, double *r_in,

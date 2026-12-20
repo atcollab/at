@@ -7,7 +7,6 @@
 #include "atlalib.c"
 #include "atrandom.c"
 #include "drift_expanded.h"
-#include "atvelocity.h"
 
 struct elem
 {
@@ -107,9 +106,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
 		SigPhi = atGetOptionalDouble(ElemData,"SigPhi",0.0); check_error();
 		SigVV = atGetOptionalDouble(ElemData,"SigVV",0.0); check_error();
 
-        /* Check energy */
-        Energy = atEnergy(Param->energy, Energy); check_error();
-
         Elem = (struct elem*)atMalloc(sizeof(struct elem));
         Elem->Length=Length;
         Elem->Vx=Voltages[0];
@@ -127,7 +123,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         double SigPhi=Elem->SigPhi;
         double SigVV=Elem->SigVV;
         double energy = atEnergy(Param->energy, Elem->Energy);
-        double invbetagamma2 = atInvBetaGamma2(energy, Param->rest_energy);
         double nvx = -Param->charge*Elem->Vx/energy;
         double nvy = -Param->charge*Elem->Vy/energy;
 
@@ -139,7 +134,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         }
 
         CrabCavityPass(r_in, Elem->Length, nvx, nvy, Elem->Frequency, Elem->HarmNumber,
-        Elem->TimeLag, PhaseLag, Param->nturn, Param->T0, Param->s_coord, invbetagamma2, num_particles);
+        Elem->TimeLag, PhaseLag, Param->nturn, Param->T0, Param->s_coord, Param->invbetagamma2, num_particles);
     }
     return Elem;
 }
@@ -172,7 +167,8 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         /* ALLOCATE memory for the output array of the same size as the input  */
         plhs[0] = mxDuplicateArray(prhs[1]);
         r_in = mxGetDoubles(plhs[0]);
-        double invbetagamma2 = atInvBetaGamma2(Energy, rest_energy);
+
+        double invbetagamma2 = rest_energy*rest_energy/((Energy - rest_energy)*(Energy + rest_energy));
         nvx = -charge*Voltages[0] / Energy;
         nvy = -charge*Voltages[1] / Energy;
 	    CrabCavityPass(r_in, Length, nvx, nvy, Frequency, HarmNumber, TimeLag, PhaseLag,

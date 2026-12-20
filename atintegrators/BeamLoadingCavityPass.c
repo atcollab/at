@@ -63,14 +63,14 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                            double *bunch_spos, double *bunch_currents, 
                            double *fillpattern,
                            double circumference,
-                           int nturn, double energy, double rest_energy, double charge, int harmonic_number,
-                           int iturn, double betarel, double wakefact,
-                           struct elem *Elem) {
-  
+                           int nturn, double energy, double invbetagamma2, double charge, int harmonic_number,
+                           int iturn, double betarel, struct elem *Elem)
+{
     // some wake definitions
     long nslice = Elem->nslice;
     long nturnsw = Elem->nturnsw; 
     long buffersize = Elem->buffersize;
+    double wakefact = -circumference/(C0*energy*betarel);
     double normfact = Elem->normfact*wakefact;
     
     // load buffer pointers
@@ -85,7 +85,7 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
     double *vcav_set = Elem->vcav; /* Vcav set points amplitude, phase */
     double *vbeam_phasor = Elem->vbeam_phasor;
     double *vgen_arr = Elem->vgen; // [vgen, thetag, psi]
-        
+
     // ring parameters
     int ring_harmn = harmonic_number; // Ring harmonic number (number of buckets)
 
@@ -177,7 +177,6 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
     double freqres = (rffreq * tan(psi) / qfactor + sqrt(delta)) / 2;
 
     double tot_lag_phase = (tlag+ts)*rffreq*TWOPI/(betarel*C0);
-    double invbetagamma2 = atInvBetaGamma2(energy, rest_energy);
 
     // parameters needed to computed cavity response
     double filling_time = 2*qfactor / (TWOPI * freqres);
@@ -312,9 +311,6 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
 ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         double *r_in, int num_particles, struct parameters *Param)
 {
-    double rl = Param->RingLength;
-    double energy;
-    int nturn = Param->nturn;
     if (!Elem) {
         long nslice, nturns, cavitymode, fbmode, buffersize;
         long delay, every, samplenum, ff, recordsize, openloop;
@@ -474,9 +470,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->IIRcoef=IIRcoef;
         Elem->IIRout=IIRout;
         Elem->pil_init=pil_init;
-
     }
-    energy = atEnergy(Param->energy, Elem->Energy); check_error();
 
     if (num_particles > 0) {
         if (num_particles<Param->nbunch) {
@@ -495,11 +489,12 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         atError("Beam loading module not implemented in Windows."); check_error();
         #endif
 
+        double energy = atEnergy(Param->energy, Elem->Energy); check_error();
         double beta = 1.0/sqrt(1.0 + Param->invbetagamma2);
         BeamLoadingCavityPass(r_in,num_particles,Param->nbunch,Param->bunch_spos,
-                          Param->bunch_currents, Param->fillpattern, rl,
-                          nturn, energy, Param->rest_energy, Param->charge, Param->harmonic_number, Param->nturn,
-                          beta, -rl/(C0*energy*beta), Elem);
+            Param->bunch_currents, Param->fillpattern, Param->RingLength,
+            Param->nturn, energy, Param->invbetagamma2, Param->charge, Param->harmonic_number, Param->nturn,
+            beta, Elem);
     }
     return Elem;
 }
@@ -517,6 +512,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       double *r_in;
       const mxArray *ElemData = prhs[0];
       int num_particles = mxGetN(prhs[1]);
+      if (mxGetM(prhs[1]) != 6) mexErrMsgIdAndTxt("AT:WrongArg","Second argument must be a 6 x N matrix");
       struct elem El, *Elem=&El;
       long nslice, nturns, cavitymode, fbmode, buffersize;
       long delay, every, samplenum, ff, recordsize, openloop;
@@ -524,7 +520,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       double TunerGain, TunerOffset, TunerAveragingPeriod, *TunerParams;
       double *VoltDelay, *PhaseDelay, *pil_init;
       double wakefact, Energy, Frequency, TimeLag, Length;
-      double normfact, qfactor, rshunt, betarel, phis, ts, cutoff;
+      double normfact, qfactor, rshunt, phis, ts, cutoff;
       double *gain;
       double *turnhistory;
       double *z_cuts;
@@ -564,7 +560,6 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       wakefact=atGetOptionalDouble(ElemData,"_wakefact",0.0); check_error();
       qfactor=atGetDouble(ElemData,"Qfactor"); check_error();
       rshunt=atGetDouble(ElemData,"Rshunt"); check_error();
-      betarel=atGetDouble(ElemData,"_beta"); check_error();
       normfact=atGetDouble(ElemData,"NormFact"); check_error();
 
       gain=atGetDoubleArray(ElemData,"Gain"); check_error();
@@ -675,7 +670,6 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       Elem->fbmode = fbmode;
       if (nrhs > 2) atProperties(prhs[2], &Energy, &rest_energy, &charge);
 
-      if (mxGetM(prhs[1]) != 6) mexErrMsgIdAndTxt("AT:WrongArg","Second argument must be a 6 x N matrix");
       /* ALLOCATE memory for the output array of the same size as the input  */
       plhs[0] = mxDuplicateArray(prhs[1]);
       r_in = mxGetDoubles(plhs[0]);
@@ -683,7 +677,10 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       double bspos = 0.0;
       double bcurr = 0.0;
       double fillp = 0.0;
-      BeamLoadingCavityPass(r_in, num_particles, 1, &bspos, &bcurr, &fillp, 1, 0, Energy, rest_energy, charge, 1, 1, betarel, wakefact, Elem);
+
+      double invbetagamma2 = rest_energy*rest_energy/((Energy - rest_energy)*(Energy + rest_energy));
+      double betarel = 1.0/sqrt(1.0 + invbetagamma2);
+      BeamLoadingCavityPass(r_in, num_particles, 1, &bspos, &bcurr, &fillp, 1.0, 0, Energy, invbetagamma2, charge, 1, 1, betarel, Elem);
   }
   else if (nrhs == 0)
   {   /* return list of required fields */

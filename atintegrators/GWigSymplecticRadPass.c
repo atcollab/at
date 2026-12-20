@@ -24,7 +24,6 @@
 
 #include "atelem.c"
 #include "atlalib.c"
-#include "atvelocity.h"
 #include "wigrad.c"
 
 struct elem {
@@ -131,7 +130,7 @@ static void wigglerB(struct gwig *pWig, double* orbit_in, double L, double *bdif
     B2 = (Bxyz[0]*Bxyz[0]) + (Bxyz[1]*Bxyz[1]) + (Bxyz[2]*Bxyz[2]);
 
     /* Beam rigidity in T*m */
-	Brho = 1.0e9 * pWig->Po * (1.0+D) * pWig->rest_energy / (pWig->charge_abs * C0);
+	Brho = pWig->Po * (1.0+D) * pWig->rest_energy / (pWig->charge_abs * C0);
 
     /* 1/rho^3 */
     irho3 = B2/(Brho*Brho)*sqrt(B2)/Brho;
@@ -294,7 +293,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
 if (num_particles >0) {
         double gamma = atGamma(Param->energy, Elem->Energy, Param->rest_energy);
         GWigSymplecticRadPass(r_in, gamma, atMassRatio(Param->rest_energy), Param->charge,
-            atInvBetaGamma2(Elem->Energy, Param->rest_energy), Elem->Length, Elem->Lw, Elem->Bmax,
+            Param->invbetagamma2, Elem->Length, Elem->Lw, Elem->Bmax,
             Elem->Nstep, Elem->Nmeth, Elem->NHharm, Elem->NVharm,
             Elem->By, Elem->Bx, Elem->T1, Elem->T2, Elem->R1, Elem->R2,
             num_particles, bdiff);
@@ -317,7 +316,6 @@ void mexFunction(       int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs
         double rest_energy = 0.0;
         double charge = -1.0;
         double *r_in;
-        double Gamma;
         const mxArray *ElemData = prhs[0];
         int num_particles = mxGetN(prhs[1]);
         double *By, *Bx;
@@ -347,10 +345,11 @@ void mexFunction(       int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs
 
         /* ALLOCATE memory for the output array of the same size as the input  */
         plhs[0] = mxDuplicateArray(prhs[1]);
-        Gamma = atGamma(Energy, Energy, rest_energy);
         r_in = mxGetDoubles(plhs[0]);
 
-        GWigSymplecticRadPass(r_in, Gamma, atMassRatio(rest_energy), charge, atInvBetaGamma2(Energy, rest_energy), Ltot, Lw, Bmax, Nstep, Nmeth,
+        double gamma = atGamma(Energy, Energy, rest_energy);
+        double invbetagamma2 = rest_energy*rest_energy/((Energy - rest_energy)*(Energy + rest_energy));
+        GWigSymplecticRadPass(r_in, gamma, atMassRatio(rest_energy), charge, invbetagamma2, Ltot, Lw, Bmax, Nstep, Nmeth,
             NHharm, NVharm, By, Bx, T1, T2, R1, R2, num_particles, NULL);
     }
     else if (nrhs == 0) {

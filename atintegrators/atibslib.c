@@ -89,7 +89,7 @@ static double ibs_coulomb_log(int npoints, const double *optics, double gamma,
     double density = b->npart/(8.0*pow(M_PI, 1.5)*sigx*sigy*sigt);
     double debye = 743.4*sqrt(tempev/density)/fabs(ring->charge);
     double rmincl = 1.44e-7*ring->charge*ring->charge/tempev;
-    double rminqm = __HBAR_C*1.0e5/(2.0*sqrt(1.0e-12*tempev*ring->mass));
+    double rminqm = __HBAR_C*1.0e2/(2.0*sqrt(tempev*ring->mass));
     return log(fmin(sigx, debye)/fmax(rmincl, rminqm));
 }
 
@@ -149,7 +149,7 @@ static void ibs_growth_rates(int npoints, const double *optics,
     double gamma = ring->energy/ring->mass;
     double g2 = gamma*gamma;
     double beta3 = ring->beta*ring->beta*ring->beta;
-    double r0 = __RE*ring->charge*ring->charge*__E0*1.0e9/ring->mass;
+    double r0 = __RE*ring->charge*ring->charge*__E0/ring->mass;
     double clog = ibs_coulomb_log(npoints, optics, gamma, ring, b);
     double cst = b->npart*r0*r0*C0*clog/(8.0*M_PI*beta3*g2*g2
                                          *b->emitx*b->emity*b->sigma_e*b->bunch_length);

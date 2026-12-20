@@ -302,7 +302,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     }
     #endif /*_OPENMP*/
 
-    default_parameters(&param, 1.0e9, &common_state, &thread_state);
+    default_parameters(&param, 0.0, &common_state, &thread_state);
     param.nturn = (keep_counter) ? last_turn : counter;
 
     if (seed >= 0) {

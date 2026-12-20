@@ -1,6 +1,5 @@
 #include <math.h>
 #include "atelem.c"
-#include "atvelocity.h"
 #include "drift_expanded.h"
 
 static void rf_kick(double *r6, double norm_voltage, double frequency, double time_lag,

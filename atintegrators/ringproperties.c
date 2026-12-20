@@ -35,10 +35,11 @@ static void atProperties(const mxArray *opts, double *energy, double *rest_energ
     field = mxGetField(opts, 0, "Energy");
     if (field) {
         double ener = mxGetScalar(field);
-        if (ener > 0.0) {
-            *energy = ener;
-        }else{
+        if (ener <= 0.0) {
             mexErrMsgIdAndTxt("Atpass:WrongParameter", "Energy must be positive. Check lattice or passmethod parameters.");
+        }
+        else if (!atIsNaN(ener)) {
+            *energy = ener;
         }
     }
 }
