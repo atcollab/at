@@ -87,6 +87,7 @@ void mexFunction(	int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         double Frequency=atGetDouble(ElemData,"Frequency");
         double TimeLag=atGetOptionalDouble(ElemData,"TimeLag",0);
         double PhaseLag=atGetOptionalDouble(ElemData,"PhaseLag",0);
+        double T0=1.0/Frequency;      /* Does not matter since nturns == 0 */
         double HarmNumber=round(Frequency*T0);
         if (nrhs > 2) atProperties(prhs[2], &Energy, &rest_energy, &charge);
 
