@@ -28,7 +28,6 @@ struct elem
   double TunerOffset; int TunerAveragingPeriod; double TunerGain; double *TunerParams;  
   double Length;
   double Voltage;
-  double Energy;
   double Frequency;
   double TimeLag;
   double Qfactor;
@@ -317,7 +316,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         double TunerGain, TunerOffset, TunerAveragingPeriod, *TunerParams;
         double *VoltDelay, *PhaseDelay, *pil_init;
         
-        double Energy, Frequency, TimeLag, Length;
+        double Frequency, TimeLag, Length;
         double normfact, qfactor, rshunt, phis, ts, cutoff;
         double *gain;
         double *turnhistory;
@@ -400,15 +399,11 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         pil_init=atGetOptionalDoubleArray(ElemData,"_pil_init"); check_error();
         
                 
-        Energy=atGetOptionalDouble(ElemData,"Energy",Param->energy); check_error();
         z_cuts=atGetOptionalDoubleArray(ElemData,"ZCuts"); check_error();
         
         TunerOffset=atGetOptionalDouble(ElemData,"TunerOffset", 0.0); check_error();
         TunerAveragingPeriod=atGetOptionalDouble(ElemData,"TunerAveragingPeriod",1); check_error();
         TunerParams=atGetOptionalDoubleArray(ElemData,"_TunerParams"); check_error();
-        
-        /* Check energy */
-        Energy = atEnergy(Param->energy, Energy); check_error();
 
         int dimsth[] = {Param->nbunch*nslice*nturns, 4};
         atCheckArrayDims(ElemData,"_turnhistory", 2, dimsth); check_error();
@@ -419,8 +414,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         
         Elem->Length=Length;
         Elem->Frequency=Frequency;
-        Elem->Energy = Energy;
-        Elem->TimeLag=TimeLag;   
+        Elem->TimeLag=TimeLag;
         Elem->nslice=nslice;
         Elem->nturnsw=nturns;
         Elem->normfact=normfact;
@@ -489,7 +483,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         atError("Beam loading module not implemented in Windows."); check_error();
         #endif
 
-        double energy = atEnergy(Param->energy, Elem->Energy); check_error();
+        double energy = atEnergy(Param->energy, Param->energy); check_error();
         double beta = 1.0/sqrt(1.0 + Param->invbetagamma2);
         BeamLoadingCavityPass(r_in,num_particles,Param->nbunch,Param->bunch_spos,
             Param->bunch_currents, Param->fillpattern, Param->RingLength,
@@ -507,8 +501,6 @@ MODULE_DEF(BeamLoadingCavityPass)       /* Dummy module initialisation */
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
   if(nrhs >= 2) {
-      double rest_energy = 0.0;
-      double charge = -1.0;
       double *r_in;
       const mxArray *ElemData = prhs[0];
       int num_particles = mxGetN(prhs[1]);
@@ -519,7 +511,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 
       double TunerGain, TunerOffset, TunerAveragingPeriod, *TunerParams;
       double *VoltDelay, *PhaseDelay, *pil_init;
-      double wakefact, Energy, Frequency, TimeLag, Length;
+      double wakefact, Frequency, TimeLag, Length;
       double normfact, qfactor, rshunt, phis, ts, cutoff;
       double *gain;
       double *turnhistory;
@@ -577,7 +569,6 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       openloop=atGetLong(ElemData,"OpenLoop"); check_error();
       
       /*optional attributes*/
-      Energy=atGetOptionalDouble(ElemData,"Energy",0.0); check_error();
       z_cuts=atGetOptionalDoubleArray(ElemData,"ZCuts"); check_error();
 
       TunerGain=atGetDouble(ElemData,"TunerGain"); check_error();
@@ -614,8 +605,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       Elem->Length=Length;
       Elem->cavitymode=cavitymode;
       Elem->Frequency=Frequency;
-      Elem->Energy = Energy;
-      Elem->TimeLag=TimeLag;   
+      Elem->TimeLag=TimeLag;
       Elem->nslice=nslice;
       Elem->nturnsw=nturns;
       Elem->normfact=normfact;
@@ -668,7 +658,11 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       Elem->IIRout=IIRout;
       
       Elem->fbmode = fbmode;
-      if (nrhs > 2) atProperties(prhs[2], &Energy, &rest_energy, &charge);
+
+      double energy = 0.0;
+      double rest_energy = 0.0;
+      double charge = -1.0;
+      if (nrhs > 2) atProperties(prhs[2], &energy, &rest_energy, &charge);
 
       /* ALLOCATE memory for the output array of the same size as the input  */
       plhs[0] = mxDuplicateArray(prhs[1]);
@@ -678,69 +672,68 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       double bcurr = 0.0;
       double fillp = 0.0;
 
-      double invbetagamma2 = rest_energy*rest_energy/((Energy - rest_energy)*(Energy + rest_energy));
+      double invbetagamma2 = atInvBetaGamma2(energy, rest_energy);
       double betarel = 1.0/sqrt(1.0 + invbetagamma2);
-      BeamLoadingCavityPass(r_in, num_particles, 1, &bspos, &bcurr, &fillp, 1.0, 0, Energy, invbetagamma2, charge, 1, 1, betarel, Elem);
+      BeamLoadingCavityPass(r_in, num_particles, 1, &bspos, &bcurr, &fillp, 1.0, 0, energy, invbetagamma2, charge, 1, 1, betarel, Elem);
   }
   else if (nrhs == 0)
   {   /* return list of required fields */
-
-      plhs[0] = mxCreateCellMatrix(26,1);
-      mxSetCell(plhs[0],0,mxCreateString("Length"));
-      mxSetCell(plhs[0],1,mxCreateString("Energy"));
-      mxSetCell(plhs[0],2,mxCreateString("Frequency"));
-      mxSetCell(plhs[0],3,mxCreateString("_nslice"));
-      mxSetCell(plhs[0],4,mxCreateString("_nturns"));
-      mxSetCell(plhs[0],5,mxCreateString("_cavitymode"));
-      mxSetCell(plhs[0],6,mxCreateString("_fbmode"));
-      mxSetCell(plhs[0],7,mxCreateString("Qfactor"));
-      mxSetCell(plhs[0],8,mxCreateString("Rshunt"));
-      mxSetCell(plhs[0],9,mxCreateString("_beta"));
-      mxSetCell(plhs[0],10,mxCreateString("NormFact"));
-      mxSetCell(plhs[0],11,mxCreateString("Gain"));
-      mxSetCell(plhs[0],12,mxCreateString("_turnhistory"));
-      mxSetCell(plhs[0],13,mxCreateString("_vbunch"));
-      mxSetCell(plhs[0],14,mxCreateString("_vbeam"));
-      mxSetCell(plhs[0],15,mxCreateString("_vcav"));
-      mxSetCell(plhs[0],16,mxCreateString("_vgen"));
-      mxSetCell(plhs[0],17,mxCreateString("_vbeam_phasor"));
-      mxSetCell(plhs[0],18,mxCreateString("_vgen_buffer"));
-      mxSetCell(plhs[0],19,mxCreateString("_vbeam_buffer"));
-      mxSetCell(plhs[0],20,mxCreateString("_vbunch_buffer"));
-      mxSetCell(plhs[0],21,mxCreateString("_buffersize"));
-      mxSetCell(plhs[0],22,mxCreateString("_phis"));
-      mxSetCell(plhs[0],23,mxCreateString("_ts"));
-      mxSetCell(plhs[0],24,mxCreateString("OpenLoop"));
-      mxSetCell(plhs[0],25,mxCreateString("TunerGain"));
+      int i0 = 0;
+      plhs[0] = mxCreateCellMatrix(24,1);
+      mxSetCell(plhs[0],i0++,mxCreateString("Length"));
+      mxSetCell(plhs[0],i0++,mxCreateString("Frequency"));
+      mxSetCell(plhs[0],i0++,mxCreateString("_nslice"));
+      mxSetCell(plhs[0],i0++,mxCreateString("_nturns"));
+      mxSetCell(plhs[0],i0++,mxCreateString("_cavitymode"));
+      mxSetCell(plhs[0],i0++,mxCreateString("_fbmode"));
+      mxSetCell(plhs[0],i0++,mxCreateString("Qfactor"));
+      mxSetCell(plhs[0],i0++,mxCreateString("Rshunt"));
+      mxSetCell(plhs[0],i0++,mxCreateString("NormFact"));
+      mxSetCell(plhs[0],i0++,mxCreateString("Gain"));
+      mxSetCell(plhs[0],i0++,mxCreateString("_turnhistory"));
+      mxSetCell(plhs[0],i0++,mxCreateString("_vbunch"));
+      mxSetCell(plhs[0],i0++,mxCreateString("_vbeam"));
+      mxSetCell(plhs[0],i0++,mxCreateString("_vcav"));
+      mxSetCell(plhs[0],i0++,mxCreateString("_vgen"));
+      mxSetCell(plhs[0],i0++,mxCreateString("_vbeam_phasor"));
+      mxSetCell(plhs[0],i0++,mxCreateString("_vgen_buffer"));
+      mxSetCell(plhs[0],i0++,mxCreateString("_vbeam_buffer"));
+      mxSetCell(plhs[0],i0++,mxCreateString("_vbunch_buffer"));
+      mxSetCell(plhs[0],i0++,mxCreateString("_buffersize"));
+      mxSetCell(plhs[0],i0++,mxCreateString("_phis"));
+      mxSetCell(plhs[0],i0++,mxCreateString("_ts"));
+      mxSetCell(plhs[0],i0++,mxCreateString("OpenLoop"));
+      mxSetCell(plhs[0],i0++,mxCreateString("TunerGain"));
                                 
       if(nlhs>1) /* optional fields */
       {
+          int i1 = 0;
           plhs[1] = mxCreateCellMatrix(25,1);
-          mxSetCell(plhs[1],0,mxCreateString("TimeLag"));
-          mxSetCell(plhs[1],1,mxCreateString("ZCuts"));
-          mxSetCell(plhs[1],2,mxCreateString("TunerOffset"));
-          mxSetCell(plhs[1],3,mxCreateString("TunerAveragingPeriod"));
-          mxSetCell(plhs[1],4,mxCreateString("_delay"));
-          mxSetCell(plhs[1],5,mxCreateString("_every"));
-          mxSetCell(plhs[1],6,mxCreateString("_samplenum"));
-          mxSetCell(plhs[1],7,mxCreateString("cutoff"));
-          mxSetCell(plhs[1],8,mxCreateString("FF"));
-          mxSetCell(plhs[1],9,mxCreateString("_ig_phasor"));
-          mxSetCell(plhs[1],10,mxCreateString("_generator_phasor_record"));
-          mxSetCell(plhs[1],11,mxCreateString("_cavity_phasor_record"));
-          mxSetCell(plhs[1],12,mxCreateString("_vc_previous"));
-          mxSetCell(plhs[1],13,mxCreateString("_diff_record"));
-          mxSetCell(plhs[1],14,mxCreateString("_samplestart"));
-          mxSetCell(plhs[1],15,mxCreateString("_I_record"));
-          mxSetCell(plhs[1],16,mxCreateString("_FFconst"));
-          mxSetCell(plhs[1],17,mxCreateString("_IIRcoef"));
-          mxSetCell(plhs[1],18,mxCreateString("_IIRout"));
-          mxSetCell(plhs[1],19,mxCreateString("_recordsize"));
-          mxSetCell(plhs[1],20,mxCreateString("_TunerParams"));
-          mxSetCell(plhs[1],21,mxCreateString("_voltdelay"));
-          mxSetCell(plhs[1],22,mxCreateString("_phasedelay"));
-          mxSetCell(plhs[1],23,mxCreateString("_pil_init"));
-          mxSetCell(plhs[1],24,mxCreateString("_wakefact"));
+          mxSetCell(plhs[1],i1++,mxCreateString("TimeLag"));
+          mxSetCell(plhs[1],i1++,mxCreateString("ZCuts"));
+          mxSetCell(plhs[1],i1++,mxCreateString("TunerOffset"));
+          mxSetCell(plhs[1],i1++,mxCreateString("TunerAveragingPeriod"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_delay"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_every"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_samplenum"));
+          mxSetCell(plhs[1],i1++,mxCreateString("cutoff"));
+          mxSetCell(plhs[1],i1++,mxCreateString("FF"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_ig_phasor"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_generator_phasor_record"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_cavity_phasor_record"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_vc_previous"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_diff_record"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_samplestart"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_I_record"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_FFconst"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_IIRcoef"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_IIRout"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_recordsize"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_TunerParams"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_voltdelay"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_phasedelay"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_pil_init"));
+          mxSetCell(plhs[1],i1++,mxCreateString("_wakefact"));
       }
   }
   else
