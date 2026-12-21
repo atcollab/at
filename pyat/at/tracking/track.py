@@ -275,7 +275,9 @@ def lattice_track(
 
           The lattice is not modified. The RF phase is continuous: it
           accounts for the revolution times and RF frequencies of all
-          previous turns. Collective elements follow the energy. For
+          previous turns. Collective elements follow the energy. The bunch
+          charges are constant: the lattice ``beam_current`` refers to the
+          energy of turn 0 of the ramp. For
           :py:class:`.BeamLoadingElement`, ``Voltage``, ``Frequency`` and
           ``PhaseLag`` can be ramped, the cavity set point is changed and the
           generator follows through the feedback. Other attributes of

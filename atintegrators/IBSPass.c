@@ -25,6 +25,7 @@
 #include "atelem.c"
 #include "atrandom.c"
 #include "atibslib.c"
+#include "atenergy.h"
 #include <float.h>
 #ifdef MPI
 #include <mpi.h>
@@ -42,7 +43,6 @@ struct elem
     double *optics;         /* (21, npoints) */
     double *local_kicks;    /* (3, 6, 2) */
     double *local_modes;    /* (2, 6, 6) */
-    double npart_per_amp;   /* Particles per ampere of bunch current */
     double *rates;          /* (nbunch, 3) emittance growth rates [1/s] */
     double ref_energy;
     double ref_rf_slope;
@@ -70,13 +70,26 @@ void IBSPass(double *r_in, int num_particles, struct elem *Elem, struct paramete
     long nslice = Elem->nslice;
     double *rates = Elem->rates;
     double mass = (Param->rest_energy > 0.0) ? Param->rest_energy : __E0*1.0e9;
-    double gamma = Param->energy/mass;
-    struct ibs_ring ring = {Param->energy, mass, Param->charge,
-        (Param->rest_energy > 0.0) ? sqrt(1.0 - 1.0/(gamma*gamma)) : 1.0};
-    double dt = Param->T0;   /* Time between passes */
+    struct ibs_ring ring = {Param->energy, mass, Param->charge, atBeta(Param->energy, Param->rest_energy)};
+    double dt = atTimeSincePreviousPass(Param);
     int update = (Param->nturn % Elem->update_turns) == 0;
     int i, j, ib;
     double ct_scale = Elem->rf_slope ? sqrt(Param->energy/Elem->ref_energy*Elem->ref_rf_slope/Elem->rf_slope[0]) : 1.0;
+    double gamma_ratio = (Elem->ref_energy > 0.0) ? Param->energy/Elem->ref_energy : 1.0;
+    double *optics = Elem->optics;
+    if (gamma_ratio != 1.0) {
+        int mode;
+        optics = atMalloc(IBS_NOPTICS*Elem->npoints*sizeof(double));
+        for (i = 0; i < IBS_NOPTICS*Elem->npoints; i++) optics[i] = Elem->optics[i];
+        for (i = 0; i < Elem->npoints; i++) {
+            for (mode = 0; mode < 3; mode++) {
+                double *p = optics + IBS_NOPTICS*i + 3 + 6*mode;
+                p[1] *= gamma_ratio;
+                p[3] *= gamma_ratio*gamma_ratio;
+                p[4] *= gamma_ratio;
+            }
+        }
+    }
 
     double *buffer = atCalloc(nbunch*(NMOMENTS + 2 + nslice + 3), sizeof(double));
     double *moments = buffer;
@@ -139,14 +152,14 @@ void IBSPass(double *r_in, int num_particles, struct elem *Elem, struct paramete
             continue;
         }
         struct ibs_beam b;
-        b.npart = Param->bunch_currents[ib]*Elem->npart_per_amp;
+        b.npart = Param->bunch_charges[ib]/(QE*fabs(Param->charge));
         b.emitx = emit[0];
         b.emity = emit[1];
         b.sigma_e = sqrt(emit[2]);
         b.bunch_length = sqrt(sigma[6*5+5]);
         if (update || atIsNaN(rates[ib])) {
             double r[3];
-            ibs_growth_rates(Elem->npoints, Elem->optics, &ring, &b, r);
+            ibs_growth_rates(Elem->npoints, optics, &ring, &b, r);
             for (j = 0; j < 3; j++) rates[ib + nbunch*j] = r[j];
         }
         double h2 = 0.0;
@@ -179,6 +192,7 @@ void IBSPass(double *r_in, int num_particles, struct elem *Elem, struct paramete
         }
     }
     atFree(buffer);
+    if (optics != Elem->optics) atFree(optics);
 }
 
 #if defined(MATLAB_MEX_FILE) || defined(PYAT)
@@ -189,7 +203,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData, struct elem *Elem,
         int msz, nsz;
         long update_turns = atGetLong(ElemData, "UpdateTurns"); check_error();
         long nslice = atGetLong(ElemData, "NSlice"); check_error();
-        double npart_per_amp = atGetDouble(ElemData, "_npart_per_amp"); check_error();
         double *optics = atGetDoubleArraySz(ElemData, "_optics", &msz, &nsz); check_error();
         double *local_kicks = atGetDoubleArray(ElemData, "_local_kicks"); check_error();
         double *local_modes = atGetDoubleArray(ElemData, "_local_modes"); check_error();
@@ -207,7 +220,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData, struct elem *Elem,
         Elem->optics = optics;
         Elem->local_kicks = local_kicks;
         Elem->local_modes = local_modes;
-        Elem->npart_per_amp = npart_per_amp;
         Elem->rates = rates;
         Elem->ref_energy = ref_energy;
         Elem->ref_rf_slope = ref_rf_slope;
@@ -236,14 +248,13 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     }
     else if (nrhs == 0) {
         /* list of required fields */
-        plhs[0] = mxCreateCellMatrix(7,1);
+        plhs[0] = mxCreateCellMatrix(6,1);
         mxSetCell(plhs[0],0,mxCreateString("UpdateTurns"));
         mxSetCell(plhs[0],1,mxCreateString("NSlice"));
-        mxSetCell(plhs[0],2,mxCreateString("_npart_per_amp"));
-        mxSetCell(plhs[0],3,mxCreateString("_optics"));
-        mxSetCell(plhs[0],4,mxCreateString("_local_kicks"));
-        mxSetCell(plhs[0],5,mxCreateString("_local_modes"));
-        mxSetCell(plhs[0],6,mxCreateString("_rates"));
+        mxSetCell(plhs[0],2,mxCreateString("_optics"));
+        mxSetCell(plhs[0],3,mxCreateString("_local_kicks"));
+        mxSetCell(plhs[0],4,mxCreateString("_local_modes"));
+        mxSetCell(plhs[0],5,mxCreateString("_rates"));
     }
     else {
         mexErrMsgIdAndTxt("AT:WrongArg","Needs 0 or 2 arguments");

@@ -13,15 +13,15 @@ struct parameters
   int num_turns;
   double RingLength;
   double T0;
+  double previous_T0;
   double s_coord;
   double energy;
   double ramp_time_offset;
   double rest_energy;
   double charge;
-  double beam_current;
   int nbunch;
   double *bunch_spos;
-  double *bunch_currents;
+  double *bunch_charges;
   struct pcg_state_setseq_64 *common_rng;
   struct pcg_state_setseq_64 *thread_rng;
   double *bdiff;

@@ -30,6 +30,7 @@ class WakeElement(Collective, Element):
         _wakeT=lambda v: _array(v),
         _wakeCX=lambda v: _array(v),
         _wakeCY=lambda v: _array(v),
+        _wake_beta=float,
     )
 
     def __init__(self, family_name: str, ring: Lattice, wake: Wake, **kwargs):
@@ -55,6 +56,7 @@ class WakeElement(Collective, Element):
         self._nslice = kwargs.pop("Nslice", 101)
         self._nturns = kwargs.pop("Nturns", 1)
         self._turnhistory = None  # Defined here to avoid warning
+        self._wake_beta = ring.beta
         self.clear_history(ring=ring)
         self.NormFact = kwargs.pop("NormFact", numpy.ones(3, order="F"))
         self._build(wake)
@@ -152,7 +154,12 @@ class WakeElement(Collective, Element):
 
     @property
     def TurnHistory(self):
-        """Turn histroy of the slices center of mass"""
+        """Turn history of the slices center of mass.
+
+        Columns x [m], y [m], ct [m] and weight [A] at the energy of the
+        element creation: during an energy ramp, ct and the weight are the
+        arrival time and the charge, scaled by the velocity at that energy.
+        """
         return self._turnhistory
 
     def __repr__(self):

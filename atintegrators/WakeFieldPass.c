@@ -1,5 +1,5 @@
 #include "atelem.c"
-#include "atvelocity.h"
+#include "atenergy.h"
 #include "atimplib.c"
 #include <math.h>
 #include <float.h>
@@ -26,12 +26,14 @@ struct elem
   double *z_cuts;
   double *T1;
   double *T2;
+  double wake_beta;
 };
 
 
 void WakeFieldPass(double *r_in,int num_particles,double circumference,int nbunch,
-                   double *bunch_spos,double *bunch_currents,double *fillpattern,
-                   int harmonic_number,double wakefact,struct elem *Elem) {
+                   double *bunch_spos,double *bunch_charges,double *fillpattern,
+                   int harmonic_number,double wakefact,double history_shift,
+                   double frame_scale,double charge_to_current,struct elem *Elem) {
     /*
      * r_in - 6-by-N matrix of initial conditions reshaped into
      * 1-d array of 6*N elements
@@ -83,9 +85,10 @@ void WakeFieldPass(double *r_in,int num_particles,double circumference,int nbunc
     if (T1) apply_all_Tarr(r_in, num_particles, T1);
     
     /*slices beam and compute kick*/
-    rotate_table_history(nturns,nslice*nbunch,turnhistory,circumference);
-    slice_bunch(r_in,num_particles,nslice,nturns,nbunch,bunch_spos,bunch_currents,
-                turnhistory,pslice,z_cuts,fillpattern,harmonic_number,circumference);
+    rotate_table_history(nturns,nslice*nbunch,turnhistory,history_shift);
+    slice_bunch(r_in,num_particles,nslice,nturns,nbunch,bunch_spos,bunch_charges,
+                turnhistory,pslice,z_cuts,fillpattern,harmonic_number,circumference,
+                frame_scale,charge_to_current);
     compute_kicks(nslice*nbunch,nturns,nelem,turnhistory,waketableT,waketableDX,
                   waketableDY,waketableQX,waketableQY,waketableZ,waketableCX,waketableCY,
                   normfact,kx,ky,kx2,ky2,kz,kcx,kcy);
@@ -151,8 +154,8 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         
         T1=atGetOptionalDoubleArray(ElemData,"T1"); check_error();
         T2=atGetOptionalDoubleArray(ElemData,"T2"); check_error();
+        double wake_beta=atGetOptionalDouble(ElemData,"_wake_beta",0.0); check_error();
 
-        
         int dimsth[] = {Param->nbunch*nslice*nturns, 4};
         atCheckArrayDims(ElemData,"_turnhistory", 2, dimsth); check_error();
         
@@ -175,6 +178,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->z_cuts=z_cuts;
         Elem->T1=T1;
         Elem->T2=T2;
+        Elem->wake_beta=wake_beta;
     }
     if(num_particles<Param->nbunch){
         atError("Number of particles has to be greater or equal to the number of bunches."); check_error();
@@ -182,9 +186,13 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         atWarning("Number of particles not a multiple of the number of bunches: uneven bunch load."); check_error();
     }
     double energy = atEnergy(Param->energy, 0.0); check_error();
-    double beta = 1.0/sqrt(1.0 + atInvBetaGamma2(energy, Param->rest_energy));
+    double beta = atBeta(energy, Param->rest_energy);
+    double frame_beta = (Elem->wake_beta > 0.0) ? Elem->wake_beta : beta;
+    double charge_to_current = (Param->RingLength > 0.0) ? frame_beta*C0/Param->RingLength : 0.0;
     WakeFieldPass(r_in,num_particles,Param->RingLength,Param->nbunch,Param->bunch_spos,
-                  Param->bunch_currents,Param->fillpattern,Param->harmonic_number,-fabs(Param->charge)*Param->RingLength/(C0*energy*beta*beta*beta),Elem);
+                  Param->bunch_charges,Param->fillpattern,Param->harmonic_number,
+                  atDeltaFromEnergyGain(-fabs(Param->charge)*Param->RingLength/(frame_beta*C0), energy, Param->rest_energy),
+                  atTimeSincePreviousPass(Param)*frame_beta*C0,frame_beta/beta,charge_to_current,Elem);
     return Elem;
 }
 
@@ -270,7 +278,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         bspos[0] = 0.0;
         bcurr[0] = 0.0;
         double fillp = 1.0;
-        WakeFieldPass(r_in,num_particles, 1, 1, bspos, bcurr, &fillp, 1, wakefact, Elem);
+        WakeFieldPass(r_in,num_particles, 1, 1, bspos, bcurr, &fillp, 1, wakefact, 1.0, 1.0, 1.0, Elem);
         free(bspos);
         free(bcurr);
     }

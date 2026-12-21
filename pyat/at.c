@@ -52,7 +52,6 @@ typedef PyObject atElem;
 
 #define SYSCONFIG "sysconfig"
 #define LIMIT_AMPLITUDE		1
-#define C0  	2.99792458e8
 
 /* define the general signature of a pass function */
 typedef struct elem *(*track_function)(const PyObject *element,
@@ -69,7 +68,8 @@ static track_function *integrator_list = NULL;
 static PyObject **pyintegrator_list = NULL;
 static PyObject **kwargs_list = NULL;
 static double default_bunch_spos[1] = {0.0};
-static double default_bunch_currents[1] = {0.0};
+static double default_bunch_charges[1] = {0.0};
+static double *bunch_charges = NULL;
 static double default_fillpattern[1] = {1.0};
 static char integrator_path[300];
 static PyObject *particle_type;
@@ -311,22 +311,21 @@ void set_energy_particle(PyObject *lattice, PyObject *energy,
 }
 
 void set_current_fillpattern(PyArrayObject *bspos, PyArrayObject *bcurrents,
-                             PyArrayObject *fillpattern, struct parameters *param){ 
+                             PyArrayObject *fillpattern, double current_period,
+                             struct parameters *param){
     if(bcurrents != NULL){
-        PyObject *bcurrentsum = PyArray_Sum(bcurrents, NPY_RAVEL_AXIS,
-                                            PyArray_DESCR(bcurrents)->type_num,
-                                            NULL);
-        param->beam_current = PyFloat_AsDouble(bcurrentsum);
-        Py_DECREF(bcurrentsum);
+        double *bunch_currents = PyArray_DATA(bcurrents);
         param->nbunch = PyArray_SIZE(bspos);
+        bunch_charges = (double *)realloc(bunch_charges, param->nbunch*sizeof(double));
+        for (int ibunch = 0; ibunch < param->nbunch; ibunch++)
+            bunch_charges[ibunch] = bunch_currents[ibunch]*current_period;
         param->bunch_spos = PyArray_DATA(bspos);
-        param->bunch_currents = PyArray_DATA(bcurrents);
+        param->bunch_charges = bunch_charges;
         param->fillpattern = fillpattern ? PyArray_DATA(fillpattern) : default_fillpattern;
     }else{
-        param->beam_current=0.0;
         param->nbunch=1;
         param->bunch_spos = default_bunch_spos;
-        param->bunch_currents = default_bunch_currents;
+        param->bunch_charges = default_bunch_charges;
         param->fillpattern = default_fillpattern;
     }
 }
@@ -486,8 +485,6 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
     else
         param.nturn = counter;
 
-    set_current_fillpattern(bspos, bcurrents, fillpattern, &param);
-
     #ifdef _OPENMP
     if ((omp_num_threads > 0) && (num_particles > OMP_PARTICLE_THRESHOLD)) {
         unsigned int nthreads = omp_get_num_procs();
@@ -589,7 +586,10 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
             "The energy ramp requires a reference energy. Check lattice or set the track() keyword argument.");
     param.RingLength = lattice_length;
     invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
-    param.T0 = param.RingLength*sqrt(1.0 + invbetagamma2)/C0;
+    param.T0 = atRevolutionPeriod(param.RingLength, param.energy, param.rest_energy);
+    param.previous_T0 = param.T0;
+    set_current_fillpattern(bspos, bcurrents, fillpattern,
+        ramp_energies ? atRevolutionPeriod(param.RingLength, ramp_energies[0], param.rest_energy) : param.T0, &param);
     if (ramp_energies && PyArray_SIZE(energy_ramp) < param.nturn + num_turns)
         return PyErr_Format(PyExc_ValueError, "ramps must have at least turn + nturns = %d values", param.nturn + num_turns);
     if (element_ramps) {
@@ -601,7 +601,7 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
     }
     if (ramp_energies) {
         for (int k = 0; k < param.nturn; k++)
-            param.ramp_time_offset += param.RingLength*sqrt(1.0 + atInvBetaGamma2(ramp_energies[k], param.rest_energy))/C0 - param.T0;
+            param.ramp_time_offset += atRevolutionPeriod(param.RingLength, ramp_energies[k], param.rest_energy) - param.T0;
     }
 
     /* Memory allocation for outputs */
@@ -669,12 +669,9 @@ static PyObject *at_atpass(PyObject *self, PyObject *args, PyObject *kwargs) {
         }
 
         if (ramp_energies) {
-            double previous_T0 = param.T0;
             atSetReference(&param, drin, num_particles,
                            ramp_energies[param.nturn]);
             invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
-            param.T0 = param.RingLength*sqrt(1.0 + invbetagamma2)/C0;
-            param.ramp_time_offset += param.nturn*(previous_T0 - param.T0);
         }
         if (element_ramps && set_element_ramps(element_ramps, param.nturn))
             return print_error(start_elem, rout);
@@ -799,12 +796,12 @@ static PyObject *at_elempass(PyObject *self, PyObject *args, PyObject *kwargs)
 
     param.RingLength = 0.0;
     param.T0 = 0.0;
+    param.previous_T0 = 0.0;
     param.num_turns = 1;
     param.harmonic_number = 1;
-    param.beam_current=0.0;
     param.nbunch=1;
     param.bunch_spos = default_bunch_spos;
-    param.bunch_currents = default_bunch_currents;
+    param.bunch_charges = default_bunch_charges;
     param.fillpattern = default_fillpattern;
 
     PyPassMethod = PyObject_GetAttrString(element, "PassMethod");
@@ -882,12 +879,12 @@ static PyObject *at_diffmatrix(PyObject *self, PyObject *args, PyObject *kwargs)
 
     param.RingLength = 0.0;
     param.T0 = 0.0;
+    param.previous_T0 = 0.0;
     param.num_turns = 1;
     param.harmonic_number = 1;
-    param.beam_current=0.0;
     param.nbunch=1;
     param.bunch_spos = default_bunch_spos;
-    param.bunch_currents = default_bunch_currents;
+    param.bunch_charges = default_bunch_charges;
     param.fillpattern = default_fillpattern;
     for (int i = 0; i < 36; i++) bdiff[i] = 0.0;
 

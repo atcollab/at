@@ -14,7 +14,9 @@ The local momentum distribution entering the Bjorken-Mtingwa integrals is
 built from the 6D mode matrices of :py:func:`.linopt6`, so that betatron
 and synchro-betatron coupling are taken into account, as in K. Kubo,
 K. Oide, PRSTAB 4, 124401 (2001). The emittances are the mode emittances.
-For an uncoupled lattice this reduces to the MAD-X formulas.
+For an uncoupled lattice this reduces to the MAD-X formulas. Alternatively
+(:py:class:`IBSModel`), the modes can be built from the 4D optics with
+dispersion, without synchro-betatron coupling.
 
 The kick model follows R. Bruce et al., PRSTAB 13, 091001 (2010), as also
 implemented in mbtrack2, xfields and elegant.
@@ -22,7 +24,7 @@ implemented in mbtrack2, xfields and elegant.
 
 from __future__ import annotations
 
-__all__ = ["IBSConstraint", "IBSElement", "ibs_equilibrium", "ibs_rates"]
+__all__ = ["IBSConstraint", "IBSElement", "IBSModel", "ibs_equilibrium", "ibs_rates"]
 
 from enum import Enum
 
@@ -55,12 +57,47 @@ class IBSConstraint(Enum):
     FIXED_RATIO = 3
 
 
+class IBSModel(Enum):
+    """Optics model of the IBS growth rates and kicks."""
+
+    #: 6D mode matrices, including synchro-betatron coupling (Kubo, Oide)
+    MODES_6D = 1
+    #: 4D transverse modes with dispersion and an upright longitudinal
+    #: ellipse: independent of the energy and RF settings
+    MODES_4D = 2
+
+
 _J = jmat(3)
 _MOM = [1, 4, 3]
 
 
+def _mode_matrices(ring: Lattice, refpts, model: IBSModel, refpt: int = 0, step: float | None = None):
+    """Mode matrices (N, 3, 6, 6), normalising matrices (N, 6, 6), dispersion and s."""
+    if model is IBSModel.MODES_6D:
+        sampled = ring if step is None else ring.slice(size=step)
+        _, _, ld = sampled.get_optics(refpts=refpts)
+        return ld.R, ld.A, ld.dispersion, ld.s_pos
+    sampled = ring.disable_6d(copy=True)
+    if step is not None:
+        sampled = sampled.slice(size=step)
+    _, _, ld = sampled.get_optics(refpts=refpts)
+    _, _, lr = ring.get_optics(refpts=refpt)
+    long_shape = np.sqrt(lr.R[0, 2, 4, 4] / lr.R[0, 2, 5, 5])
+    amat = np.zeros((len(ld), 6, 6))
+    amat[:, :4, :4] = ld.A
+    amat[:, 4, 4] = np.sqrt(long_shape)
+    amat[:, 5, 5] = 1.0 / np.sqrt(long_shape)
+    dmat = np.tile(np.eye(6), (len(ld), 1, 1))
+    dmat[:, :4, 4] = ld.dispersion
+    dmat[:, 5, :4] = ld.dispersion @ jmat(2).T
+    amat = dmat @ amat
+    modes = np.eye(3).repeat(2, axis=1)
+    rmat = np.einsum("nij,kj,nlj->nkil", amat, modes, amat)
+    return rmat, amat, ld.dispersion, ld.s_pos
+
+
 @check_6d(True)
-def _ibs_optics(ring: Lattice, step: float, refpt: int = 0) -> np.ndarray:
+def _ibs_optics(ring: Lattice, step: float, refpt: int = 0, model: IBSModel = IBSModel.MODES_6D) -> np.ndarray:
     r"""Optics sampled around the ring.
 
     Returns:
@@ -73,18 +110,18 @@ def _ibs_optics(ring: Lattice, step: float, refpt: int = 0) -> np.ndarray:
           *refpt*, so that its emittance is :math:`\sigma_\delta^2` at
           *refpt*
     """
-    _, _, ld = ring.slice(size=step).get_optics(refpts=All)
-    _, _, lr = ring.get_optics(refpts=refpt)
-    w = np.convolve(np.diff(ld.s_pos), [1.0, 1.0])
-    q = _J.T @ ld.R @ _J
-    q[:, 2] *= lr.R[0, 2, 4, 4]
+    rmat, _, dispersion, s_pos = _mode_matrices(ring, All, model, refpt, step)
+    rref = _mode_matrices(ring, refpt, model, refpt)[0]
+    w = np.convolve(np.diff(s_pos), [1.0, 1.0])
+    q = _J.T @ rmat @ _J
+    q[:, 2] *= rref[0, 2, 4, 4]
     scale = np.array([1.0, ring.gamma, 1.0])
     pmat = q[:, :, _MOM][:, :, :, _MOM] * np.outer(scale, scale)
     iu = np.triu_indices(3)
     return np.vstack(
         (
             w / w.sum(),
-            ld.dispersion[:, [0, 2]].T,
+            dispersion[:, [0, 2]].T,
             pmat[:, :, iu[0], iu[1]].reshape(len(w), 18).T,
         )
     )
@@ -115,6 +152,7 @@ def ibs_rates(
     bunch_current: float | None = None,
     *,
     step: float = 0.5,
+    model: IBSModel = IBSModel.MODES_6D,
 ) -> np.ndarray:
     r"""IBS emittance growth rates.
 
@@ -127,6 +165,7 @@ def ibs_rates(
         bunch_current:  Bunch current [A]. Default: current of the 1st bunch
           of *ring*
         step:           Maximum distance between optics sampling points [m]
+        model:          Optics model, see :py:class:`IBSModel`
 
     Returns:
         rates:  Emittance growth rates :math:`\frac{1}{\epsilon}
@@ -138,7 +177,7 @@ def ibs_rates(
     if bunch_current is None:
         bunch_current = ring.bunch_currents[0]
     return growth_rates(
-        _ibs_optics(ring, step),
+        _ibs_optics(ring, step, model=model),
         *_beam_constants(ring),
         _npart(ring, bunch_current),
         emitx,
@@ -159,6 +198,7 @@ def ibs_equilibrium(
     max_steps: int = 100000,
     step: float = 0.5,
     history: bool = False,
+    model: IBSModel = IBSModel.MODES_6D,
 ) -> dict:
     r"""Equilibrium emittances with IBS and synchrotron radiation.
 
@@ -189,6 +229,7 @@ def ibs_equilibrium(
         step:           Maximum distance between optics sampling points [m]
         history:        Integrate in time and return the evolution of the
           emittances
+        model:          Optics model, see :py:class:`IBSModel`
 
     Returns:
         result: dictionary with keys:
@@ -204,7 +245,7 @@ def ibs_equilibrium(
     """
     if bunch_current is None:
         bunch_current = ring.bunch_currents[0]
-    optics = _ibs_optics(ring, step)
+    optics = _ibs_optics(ring, step, model=model)
     consts = _beam_constants(ring)
     npart = _npart(ring, bunch_current)
 
@@ -298,6 +339,15 @@ def ibs_equilibrium(
     return result(emit, time=np.array(times), history=np.array(evolution))
 
 
+def _element_arrays(ring: Lattice, step: float, refpt: int, model: IBSModel):
+    """Sampled optics, kick shapes and mode matrices of an IBSElement."""
+    optics = _ibs_optics(ring, step, refpt, model)
+    rmat, amat, _, _ = _mode_matrices(ring, refpt, model, refpt)
+    scale = np.sqrt([1.0, 1.0, rmat[0, 2, 4, 4]])
+    a = amat[0].reshape(6, 3, 2).transpose(1, 0, 2) / scale[:, None, None]
+    return optics, a.ravel(), (_J.T @ rmat[0, :2] @ _J).ravel()
+
+
 class IBSElement(Collective, Element):
     """Element applying IBS momentum kicks during tracking.
 
@@ -326,6 +376,11 @@ class IBSElement(Collective, Element):
         radiating lattice, the longitudinal growth is then wrong by several
         percent.
 
+    The optics are frozen at the energy and RF settings of *ring*. During
+    energy or RF ramps, only the Lorentz factor and the bunch shape are
+    updated: by default, the element then switches to
+    :py:attr:`IBSModel.MODES_4D`, which does not depend on them otherwise.
+
     The kicks are computed by the ``IBSPass`` C pass method, with random
     numbers from the AT C generators, seeded with :py:func:`.reset_rng`.
     The number of particles of each bunch is computed from the bunch
@@ -337,10 +392,12 @@ class IBSElement(Collective, Element):
         Element._conversions,
         UpdateTurns=int,
         NSlice=int,
-        _npart_per_amp=float,
         _optics=lambda v: _array(v, (21, -1)),
         _local_kicks=lambda v: _array(v, (36,)),
         _local_modes=lambda v: _array(v, (72,)),
+        _ramp_optics=lambda v: _array(v, (21, -1)),
+        _ramp_local_kicks=lambda v: _array(v, (36,)),
+        _ramp_local_modes=lambda v: _array(v, (72,)),
         _rates=lambda v: _array(v, (-1, 3)),
         _ref_energy=float,
         _ref_energy_loss=float,
@@ -356,6 +413,7 @@ class IBSElement(Collective, Element):
         nslice: int = 51,
         step: float = 0.5,
         refpt: int = 0,
+        model: IBSModel | None = None,
         **kwargs,
     ):
         """
@@ -376,6 +434,9 @@ class IBSElement(Collective, Element):
               [m]
             refpt:          Index in *ring* where the element will be
               inserted. Default: 0, entrance (or end) of *ring*.
+            model:          Optics model, see :py:class:`IBSModel`. Default:
+              :py:attr:`IBSModel.MODES_6D`, or :py:attr:`IBSModel.MODES_4D`
+              when tracking with energy or RF ramps
 
         Attributes:
             rates:  Emittance growth rates [1/s] of each bunch, shape
@@ -384,13 +445,13 @@ class IBSElement(Collective, Element):
         kwargs.setdefault("PassMethod", self.default_pass[True])
         self.UpdateTurns = update_turns
         self.NSlice = nslice
-        self._npart_per_amp = _npart(ring, 1.0)
-        self._optics = _ibs_optics(ring, step, refpt)
-        _, _, ld = ring.get_optics(refpts=refpt)
-        scale = np.sqrt([1.0, 1.0, ld.R[0, 2, 4, 4]])
-        a = ld.A[0].reshape(6, 3, 2).transpose(1, 0, 2) / scale[:, None, None]
-        self._local_kicks = a.ravel()
-        self._local_modes = (_J.T @ ld.R[0, :2] @ _J).ravel()
+        self._optics, self._local_kicks, self._local_modes = _element_arrays(
+            ring, step, refpt, IBSModel.MODES_6D if model is None else model
+        )
+        if model is None:
+            self._ramp_optics, self._ramp_local_kicks, self._ramp_local_modes = _element_arrays(
+                ring, step, refpt, IBSModel.MODES_4D
+            )
         self._rates = np.full((ring.nbunch, 3), np.nan)
         self._ref_energy = ring.energy
         self._ref_energy_loss = ring.energy_loss / ring.periodicity

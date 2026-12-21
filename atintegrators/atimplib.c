@@ -18,7 +18,7 @@ void apply_all_Tarr(double *r_in, int num_particles, double *T_arr){
     }
 }
 
-static void rotate_table_history(long nturns,long nslice,double *turnhistory,double circumference){
+static void rotate_table_history(long nturns,long nslice,double *turnhistory,double history_shift){
 
     double *xtmp,*xtmp0;
     double *ytmp,*ytmp0;
@@ -38,7 +38,7 @@ static void rotate_table_history(long nturns,long nslice,double *turnhistory,dou
         for(ii=0;ii<nslice;ii++){
             xtmp0[ii]=xtmp[ii];
             ytmp0[ii]=ytmp[ii];
-            ztmp0[ii]=ztmp[ii]-circumference;
+            ztmp0[ii]=ztmp[ii]-history_shift;
             wtmp0[ii]=wtmp[ii];
         }
     }
@@ -106,9 +106,10 @@ static void getbounds(double *r_in, int nbunch, int num_particles, double *smin,
 
 
 static void slice_bunch(double *r_in,int num_particles,int nslice,int nturns,
-                 int nbunch,double *bunch_spos,double *bunch_currents,
+                 int nbunch,double *bunch_spos,double *bunch_charges,
                  double *turnhistory,int *pslice,double *z_cuts,
-                 double *fillpattern,int harmonic_number,double circumference){
+                 double *fillpattern,int harmonic_number,double circumference,
+                 double frame_scale,double charge_to_current){
     
     int i,ii,ib;
     double *rtmp;
@@ -182,13 +183,14 @@ static void slice_bunch(double *r_in,int num_particles,int nslice,int nturns,
         ib = (int)(i/nslice);
         zpos[i] =  (weight[i]>0.0) ? zpos[i]/weight[i] : smin[ib]+(i%nslice+0.5)*hz[ib];
         zpos[i] += bunch_spos[ib]-bunch_spos[nbunch-1];
+        zpos[i] *= frame_scale;
         xpos[i] =  (weight[i]>0.0) ? xpos[i]/weight[i] : 0.0;
         ypos[i] =  (weight[i]>0.0) ? ypos[i]/weight[i] : 0.0;
         if (np_bunch[ib] == 0.0) {
             weight[i] = 0.0;
             }
         else {
-            weight[i] *= bunch_currents[ib]/np_bunch[ib];
+            weight[i] *= bunch_charges[ib]*charge_to_current/np_bunch[ib];
         }
     } 
     atFree(np_bunch);
@@ -338,7 +340,7 @@ static void wakefunc_long_resonator(double ds, double freqres, double qfactor, d
 static void compute_kicks_phasor(int nslice, int nbunch, int nturns, double *turnhistory,
                           double normfact, double *vbeam_kicks, double resfreq, double qfactor,
                           double rshunt, double *vbeam_phasor, double circumference,
-                          double energy, double beta, double *ave_vbeam, double *vbunch,
+                          double beta, double frame_beta, double *ave_vbeam, double *vbunch,
                           double *bunch_spos, int ring_harmn, 
                           double *fillpattern, double ts_central_z){ 
                           
@@ -353,6 +355,7 @@ static void compute_kicks_phasor(int nslice, int nbunch, int nturns, double *tur
     double complex vbeam_complex = vbeam_phasor[0]*cexp(_Complex_I*vbeam_phasor[1]);
     double kloss = rshunt*omr/(2*qfactor);
     double bc = beta*C0;
+    double frame_bc = frame_beta*C0;
     double *vbr = vbunch;
     double *vbi = vbunch+ring_harmn;
     int ibucket = 0;
@@ -385,21 +388,20 @@ static void compute_kicks_phasor(int nslice, int nbunch, int nturns, double *tur
             for(islice=0; islice<nslice; islice++){
                 total_slice_counter = islice + nslice*bunch_counter; 
                 wi = turnhistoryW[total_slice_counter];
-                selfkick = normfact*wi*kloss*energy; /*normfact*energy is -t0 . This number comes out to be negative, which is correct*/       
+                selfkick = normfact*wi*kloss;
                 if(islice==0){
-                    dt = (turnhistoryZ[total_slice_counter] + bunch_spos[nbunch-1] - bucket_z_center)/bc; 
+                    dt = turnhistoryZ[total_slice_counter]/frame_bc + (bunch_spos[nbunch-1] - bucket_z_center)/bc;
                 }else{
-                    /* This is dt between each slice*/
-                    dt = (turnhistoryZ[total_slice_counter]-turnhistoryZ[total_slice_counter-1])/bc;
+                    dt = (turnhistoryZ[total_slice_counter]-turnhistoryZ[total_slice_counter-1])/frame_bc;
                 }
                 /* track the dt */
                 vbeam_complex *= cexp((_Complex_I*omr-omr/(2*qfactor))*dt);
-                vbeam_kicks[total_slice_counter] = creal((vbeam_complex + selfkick)/energy);
+                vbeam_kicks[total_slice_counter] = creal(vbeam_complex + selfkick);
                 vbeam_complex += 2*selfkick;    
                
             }
             /* back to the center of the bucket */
-            dt = -(turnhistoryZ[total_slice_counter] + bunch_spos[nbunch-1] - bucket_z_center)/bc;
+            dt = -(turnhistoryZ[total_slice_counter]/frame_bc + (bunch_spos[nbunch-1] - bucket_z_center)/bc);
             vbeam_complex *= cexp((_Complex_I*omr-omr/(2*qfactor))*dt);
             bunch_counter += 1;
         }

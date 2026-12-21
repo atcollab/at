@@ -1,5 +1,6 @@
 #include "atelem.c"
 #include "atimplib.c"
+#include "atenergy.h"
 #include <math.h>
 #include <float.h>
 #include <stdio.h>
@@ -178,9 +179,12 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->nslice = nslice;
         Elem->z_cuts = z_cuts;
     }   
-    SliceMomentsPass(r_in, Param->nbunch, Param->bunch_currents,
-                     Param->beam_current, Param->bunch_spos, Param->fillpattern,
+    double *bunch_currents = atMalloc(Param->nbunch*sizeof(double));
+    for (int ibunch = 0; ibunch < Param->nbunch; ibunch++) bunch_currents[ibunch] = atBunchCurrent(Param, ibunch);
+    SliceMomentsPass(r_in, Param->nbunch, bunch_currents,
+                     atBeamCurrent(Param), Param->bunch_spos, Param->fillpattern,
                      Param->harmonic_number, Param->RingLength, num_particles, Elem);
+    atFree(bunch_currents);
     Elem->turn++;
     return Elem;
 }

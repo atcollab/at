@@ -28,6 +28,18 @@ static double atInvBetaGamma2(double energy, double rest_energy)
     return rest_energy*rest_energy/((energy - rest_energy)*(energy + rest_energy));
 }
 
+static double atBeta(double energy, double rest_energy)
+/*  Reference velocity betarel0, 1 for ultra-relativistic particles */
+{
+    return 1.0/sqrt(1.0 + atInvBetaGamma2(energy, rest_energy));
+}
+
+static double atDeltaFromEnergyGain(double energy_gain, double energy, double rest_energy)
+/*  Change of dp = dP/P0 for an energy gain [eV]: energy_gain/(betarel0^2*energy) */
+{
+    return energy_gain*(1.0 + atInvBetaGamma2(energy, rest_energy))/energy;
+}
+
 static void atVelocityShift(double *r_in, int num_particles, double halflength, double invbetagamma2)
 /*  Add halflength*(1 - betarel/betarel0) to ct, computed as
     -invbetagamma2*dp*(2+dp)/(energy*(energy+(1+dp)/betarel0))

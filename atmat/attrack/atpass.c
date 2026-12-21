@@ -305,6 +305,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     param.thread_rng = &thread_state;
     param.energy = 0.0;
     param.ramp_time_offset = 0.0;
+    param.bunch_charges = NULL;
     param.rest_energy = 0.0;
     param.charge = -1.0;
     param.nbunch = 1;
@@ -422,6 +423,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         */
         param.T0 = param.RingLength/C0;
     }
+    param.previous_T0 = param.T0;
 
     if (nrhs >= 5) {    /* subtract 1 for C numbering: 0 to num_elements-1 */
         int nref;

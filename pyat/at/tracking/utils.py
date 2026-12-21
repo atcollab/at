@@ -129,7 +129,8 @@ def _set_ramps(lattice, ramps: dict, kwargs) -> list[Element]:
     particle = kwargs.get("particle", getattr(lattice, "particle", None))
     rest_energy = 0.0 if particle is None else particle.rest_energy
     charge = -1.0 if particle is None else particle.charge
-    lattice = lattice.copy()
+    lattice_energy = kwargs.get("energy", getattr(lattice, "energy", None))
+    lattice = list(lattice)
     values = {}
     if "energy" in ramps:
         kwargs["energy_ramp"] = _check_energy_ramp(ramps["energy"], rest_energy)
@@ -154,7 +155,7 @@ def _set_ramps(lattice, ramps: dict, kwargs) -> list[Element]:
         num_turns = ramp_lengths.pop()
         energies = kwargs.get("energy_ramp")
         if energies is None:
-            energies = numpy.full(num_turns, kwargs.get("energy", getattr(lattice, "energy", None)))
+            energies = numpy.full(num_turns, lattice_energy)
         invbetagamma2 = rest_energy**2 / (energies**2 - rest_energy**2)
         betas = 1.0 / numpy.sqrt(1.0 + invbetagamma2)
         revolution_times = sum(getattr(elem, "Length", 0.0) for elem in lattice) / (betas * clight)
@@ -195,6 +196,12 @@ def _set_ramps(lattice, ramps: dict, kwargs) -> list[Element]:
     for elem_index in {elem_index for elem_index, _, _ in values}:
         element = lattice[elem_index]
         lattice[elem_index] = element.copy() if isinstance(element, Collective) else element.deepcopy()
+    for elem_index in ibs_indices if ("energy" in ramps or rf_ramped) else []:
+        element = lattice[elem_index]
+        if hasattr(element, "_ramp_optics"):
+            element._optics = element._ramp_optics
+            element._local_kicks = element._ramp_local_kicks
+            element._local_modes = element._ramp_local_modes
     for (elem_index, attribute, item), ramp in values.items():
         element = lattice[elem_index]
         reset = False

@@ -1,5 +1,6 @@
 #include "atconstants.h"
 #include "atelem.c"
+#include "atenergy.h"
 #include "atlalib.c"
 #include "atimplib.c"
 #include "attrackfunc.c"
@@ -49,7 +50,8 @@ struct elem
   double *I_record; double *FFconst; double *IIRout; double *IIRcoef;
   double *pil_init;
   double *voltage_factor; double *frequency; double *phase_lag;
-  }; 
+  double frame_beta;
+  };
 
 
 void write_buffer(double *data, double *buffer, int datasize, int buffersize){
@@ -61,11 +63,12 @@ void write_buffer(double *data, double *buffer, int datasize, int buffersize){
    
 
 void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
-                           double *bunch_spos, double *bunch_currents, 
+                           double *bunch_spos, double *bunch_charges,
                            double *fillpattern,
-                           double circumference,
+                           double circumference, double revolution_period,
                            int nturn, double energy, double rest_energy, double charge, int harmonic_number,
                            int iturn, double betarel, double wakefact, double ramp_time_offset,
+                           double frame_beta, double history_shift,
                            struct elem *Elem) {
     double vfactor = Elem->voltage_factor ? Elem->voltage_factor[0] : 1.0;
     double phase_lag = Elem->phase_lag ? Elem->phase_lag[0] : 0.0;
@@ -99,8 +102,8 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
     double tlag = Elem->TimeLag;
     double qfactor = Elem->Qfactor; //loaded
     double rshunt = Elem->Rshunt; // loaded 
-    int harmn = round(rffreq * circumference / (betarel * C0));    // cavity harmonic number
-    double ts = Elem->ts + betarel*C0*(ramp_time_offset - (harmn/rffreq - circumference/(betarel*C0))*nturn - phase_lag/(TWOPI*rffreq)); // expected beam final position
+    int harmn = round(rffreq * revolution_period);    // cavity harmonic number
+    double ts = Elem->ts + betarel*C0*(ramp_time_offset - (harmn/rffreq - revolution_period)*nturn - phase_lag/(TWOPI*rffreq)); // expected beam final position
 
     long cavitymode = Elem->cavitymode;
     long fbmode = Elem->fbmode;
@@ -162,7 +165,7 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
     double vbeam_set[] = {vbeam[0], vbeam[1]}; 
     double vcav_meas[] = {0.0, 0.0, 0.0};
 
-    double tot_current = 0.0;
+    double tot_charge = 0.0;
 
     
     int i, c;
@@ -184,13 +187,13 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
 
     // parameters needed to computed cavity response
     double filling_time = 2*qfactor / (TWOPI * freqres);
-    double T1 = circumference / (ring_harmn * betarel * C0);
+    double T1 = revolution_period / ring_harmn;
     double kloss = rshunt * TWOPI * freqres / (2 * qfactor);
 
 
     
     for(i=0;i<nbunch;i++){
-        tot_current += bunch_currents[i];
+        tot_charge += bunch_charges[i];
     }
     
     /*Track RF cavity is always done. */
@@ -200,11 +203,11 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
         (beam_loading.py), and -|q|*sin(phi+pi) = q*sin(phi) gives the same
         kick as RFCavityPass.
     */
-    trackRFCavity(r_in, le, -fabs(charge)*vgen/energy, rffreq, harmn, tlag, -gen_phase - tot_lag_phase, 0, circumference/(betarel*C0), invbetagamma2, num_particles);
+    trackRFCavity(r_in, le, -fabs(charge)*vgen/energy, rffreq, harmn, tlag, -gen_phase - tot_lag_phase, 0, revolution_period, invbetagamma2, num_particles);
 
     #ifndef _MSC_VER
     /*Only allocate memory if current is > 0*/
-    if(tot_current>0 && rshunt > 0){
+    if(tot_charge>0 && rshunt > 0){
         // allocate memory and set pointers
         void *buffer = atMalloc(sz);        
         double *dptr = (double *) buffer;
@@ -216,20 +219,20 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
         iptr += num_particles;
 
 
-        rotate_table_history(nturnsw, nslice*nbunch, turnhistory, circumference);
+        rotate_table_history(nturnsw, nslice*nbunch, turnhistory, history_shift);
         slice_bunch(r_in, num_particles, nslice, nturnsw, nbunch, bunch_spos,
-                    bunch_currents, turnhistory, pslice, z_cuts, fillpattern,
-                    harmonic_number, circumference);
+                    bunch_charges, turnhistory, pslice, z_cuts, fillpattern,
+                    harmonic_number, circumference, frame_beta/betarel, frame_beta*C0/circumference);
         compute_kicks_phasor(nslice, nbunch, nturnsw, turnhistory, normfact, vbeam_kicks,
-                             freqres, qfactor, rshunt, vbeam_phasor, circumference, energy,
-                             betarel, vbeam_set, vbunch, bunch_spos, ring_harmn, fillpattern, ts);             
+                             freqres, qfactor, rshunt, vbeam_phasor, circumference,
+                             betarel, frame_beta, vbeam_set, vbunch, bunch_spos, ring_harmn, fillpattern, ts);
 
         /*apply kicks*/
         for (c=0; c<num_particles; c++) {
             double *r6 = r_in+c*6;
             int islice=pslice[c];
             if (!atIsNaN(r6[0])) {         
-                r6[4] += fabs(charge)*(1.0 + invbetagamma2)*vbeam_kicks[islice];
+                r6[4] += atDeltaFromEnergyGain(fabs(charge)*vbeam_kicks[islice], energy, rest_energy);
             }
         }
         
@@ -409,6 +412,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         voltage_factor=atGetOptionalDoubleArray(ElemData,"_voltage_factor"); check_error();
         frequency=atGetOptionalDoubleArray(ElemData,"_frequency"); check_error();
         phase_lag=atGetOptionalDoubleArray(ElemData,"_phase_lag"); check_error();
+        double frame_beta=atGetOptionalDouble(ElemData,"_beta",0.0); check_error();
 
 
         Energy=atGetOptionalDouble(ElemData,"Energy",Param->energy); check_error();
@@ -484,10 +488,12 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->voltage_factor=voltage_factor;
         Elem->frequency=frequency;
         Elem->phase_lag=phase_lag;
+        Elem->frame_beta=frame_beta;
 
     }
     energy = atEnergy(Param->energy, Elem->Energy); check_error();
-    double beta = 1.0/sqrt(1.0 + atInvBetaGamma2(energy, Param->rest_energy));
+    double beta = atBeta(energy, Param->rest_energy);
+    double frame_beta = (Elem->frame_beta > 0.0) ? Elem->frame_beta : beta;
 
     if(num_particles<Param->nbunch){
         atError("Number of particles has to be greater or equal to the number of bunches."); check_error();
@@ -506,9 +512,11 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     #endif
     
     BeamLoadingCavityPass(r_in,num_particles,Param->nbunch,Param->bunch_spos,
-                          Param->bunch_currents, Param->fillpattern, rl, 
+                          Param->bunch_charges, Param->fillpattern, rl,
+                          atRevolutionPeriod(rl, energy, Param->rest_energy),
                           nturn, energy, Param->rest_energy, Param->charge, Param->harmonic_number, Param->nturn,
-                          beta, -rl/(C0*energy*beta), Param->ramp_time_offset, Elem);
+                          beta, -rl/(C0*frame_beta), Param->ramp_time_offset,
+                          frame_beta, atTimeSincePreviousPass(Param)*frame_beta*C0, Elem);
     return Elem;
 }
 
@@ -691,7 +699,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       double bspos = 0.0;
       double bcurr = 0.0;
       double fillp = 0.0;
-      BeamLoadingCavityPass(r_in, num_particles, 1, &bspos, &bcurr, &fillp, 1, 0, Energy, rest_energy, charge, 1, 1, betarel, wakefact, 0.0, Elem);
+      BeamLoadingCavityPass(r_in, num_particles, 1, &bspos, &bcurr, &fillp, 1, 1.0/(betarel*C0), 0, Energy, rest_energy, charge, 1, 1, betarel, wakefact*Energy, 0.0, betarel, 1.0, Elem);
   }
   else if (nrhs == 0)
   {   /* return list of required fields */

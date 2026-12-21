@@ -737,7 +737,12 @@ class BeamLoadingElement(RFCavity, Collective):
 
     @property
     def TurnHistory(self):
-        """Turn history of the slices center of mass."""
+        """Turn history of the slices center of mass.
+
+        Columns x [m], y [m], ct [m] and weight [A] at the energy of the
+        element creation: during an energy ramp, ct and the weight are the
+        arrival time and the charge, scaled by the velocity at that energy.
+        """
         return self._turnhistory
 
     @property

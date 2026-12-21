@@ -20,6 +20,7 @@ const double KICK2 = 1.0 - 2.0 / (2.0 - THIRD_ROOT_2);  /* -1.702414 */
 
 // Speed of light
 const double C0 = 2.99792458e8;
+const double QE = 1.602176634e-19;
 
 // Radiation damping, Physics of Electron Storage Ring, M. Sands (4.2)
 #define ROOT_3 1.7320508075688772
