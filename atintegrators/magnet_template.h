@@ -28,7 +28,6 @@ struct elem
     double EntranceAngle;
     double ExitAngle;
     /* Optional fields */
-    double Energy;
     double Scaling;
     int FringeBendEntrance;
     int FringeBendExit;
@@ -245,11 +244,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         check_polynom("PolynomB", msz_B, nsz_B, MaxOrder); check_error();
         MAGNET_ARGUMENTS
         /*optional fields*/
-        #if defined(RADIATION) || defined(QUANTUM)
-        double Energy = atEnergy(Param->energy, atGetOptionalDouble(ElemData,"Energy", Param->energy)); check_error();
-        #else
-        double Energy=0.0;
-        #endif
         int NumIntSteps=atGetOptionalLong(ElemData,"NumIntSteps", 0); check_error();
         if (NumIntSteps == 0) {
             int def_nb_k = default_nb_kicks(Length, 0.0, PolynomA, PolynomB);
@@ -277,7 +271,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->NumIntSteps=NumIntSteps;
         MAGNET_ITEMS
         /*optional fields*/
-        Elem->Energy=Energy;
         Elem->Scaling=Scaling;
         Elem->FringeQuadEntrance=FringeQuadEntrance; \
         Elem->FringeQuadExit=FringeQuadExit; \
@@ -292,7 +285,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     }
     if ((num_particles > 0) && (r_in) && (Elem->Length != 0.0)) {
         #if defined(RADIATION) || defined(QUANTUM)
-        double gamma0 = atGamma(Param->energy, Elem->Energy, Param->rest_energy); check_error();
+        double gamma0 = atGamma(Param->energy, Param->energy, Param->rest_energy); check_error();
         double charge2 = Param->charge*Param->charge;
         #ifdef DIFFUSION
         double *bdiff = Param->bdiff;
@@ -384,12 +377,12 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         r_in = mxGetDoubles(plhs[0]);
 
         #if defined(RADIATION) || defined(QUANTUM)
-        double energy=atGetOptionalDouble(ElemData,"Energy",0.0); check_error();
+        double energy = 0.0;
         double rest_energy = 0.0;
         double charge = -1.0;
         if (nrhs > 2) atProperties(prhs[2], &energy, &rest_energy, &charge);
         double gamma0 = atGamma(energy, energy, rest_energy);
-        double invbetagamma2 = rest_energy*rest_energy/((energy - rest_energy)*(energy + rest_energy));
+        double invbetagamma2 = atInvBetaGamma2(energy, rest_energy);
         double mass_ratio = atMassRatio(rest_energy);
         double charge2 = charge*charge;
         #endif

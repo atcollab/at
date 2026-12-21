@@ -19,15 +19,6 @@
     betarel0 = 1/sqrt(1+invbetagamma2) and E/P0c = sqrt((1+dp)^2 + invbetagamma2).
 */
 
-static double atInvBetaGamma2(double energy, double rest_energy)
-/*  1/(betarel0*gamma0)^2 = m^2/((E-m)(E+m)), 0 for ultra-relativistic particles
-    even if the energy is not defined
-*/
-{
-    if (rest_energy == 0.0) return 0.0;
-    return rest_energy*rest_energy/((energy - rest_energy)*(energy + rest_energy));
-}
-
 static void atVelocityShift(double *r_in, int num_particles, double halflength, double invbetagamma2)
 /*  Add halflength*(1 - betarel/betarel0) to ct, computed as
     -invbetagamma2*dp*(2+dp)/(energy*(energy+(1+dp)/betarel0))

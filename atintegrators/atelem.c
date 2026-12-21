@@ -478,6 +478,15 @@ static double atMassRatio(double rest_energy)
         return __E0 / rest_energy;
 }
 
+static double atInvBetaGamma2(double energy, double rest_energy)
+/*  1/(beta0*gamma0)^2 = m^2/((E-m)(E+m)), 0 for ultra-relativistic particles
+    even if the energy is not defined
+*/
+{
+    if (rest_energy == 0.0) return 0.0;
+    return rest_energy*rest_energy/((energy - rest_energy)*(energy + rest_energy));
+}
+
 C_LINK ExportMode struct elem *trackFunction(const atElem *ElemData, struct elem *Elem, double *r_in,
                                       int num_particles, struct parameters *Param);
 

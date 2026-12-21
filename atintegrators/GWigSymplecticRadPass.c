@@ -27,7 +27,6 @@
 #include "wigrad.c"
 
 struct elem {
-    double Energy;
     double Length;
     double Lw;
     double Bmax;
@@ -249,7 +248,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     if (!Elem) {
         double *R1, *R2, *T1, *T2;
         double *By, *Bx;
-        double Ltot, Lw, Bmax, Energy;
+        double Ltot, Lw, Bmax;
         int Nstep, Nmeth;
         int NHharm, NVharm;
 
@@ -264,17 +263,12 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Bx = atGetDoubleArray(ElemData, "Bx"); check_error();
         GWigCheckKz(NHharm, NVharm, By, Bx); check_error();
         /* Optional fields */
-        Energy = atGetOptionalDouble(ElemData, "Energy",Param->energy); check_error();
         R1 = atGetOptionalDoubleArray(ElemData, "R1"); check_error();
         R2 = atGetOptionalDoubleArray(ElemData, "R2"); check_error();
         T1 = atGetOptionalDoubleArray(ElemData, "T1"); check_error();
         T2 = atGetOptionalDoubleArray(ElemData, "T2"); check_error();
 
-        /* Check energy */
-        Energy = atEnergy(Param->energy, Energy); check_error();
-
         Elem = (struct elem*)atMalloc(sizeof(struct elem));
-        Elem->Energy=Energy;
         Elem->Length=Ltot;
         Elem->Lw=Lw;
         Elem->Bmax=Bmax;
@@ -291,8 +285,8 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->T2=T2;
     }
 if (num_particles >0) {
-        double gamma = atGamma(Param->energy, Elem->Energy, Param->rest_energy);
-        GWigSymplecticRadPass(r_in, gamma, atMassRatio(Param->rest_energy), Param->charge,
+        double gamma0 = atGamma(Param->energy, Param->energy, Param->rest_energy);
+        GWigSymplecticRadPass(r_in, gamma0, atMassRatio(Param->rest_energy), Param->charge,
             Param->invbetagamma2, Elem->Length, Elem->Lw, Elem->Bmax,
             Elem->Nstep, Elem->Nmeth, Elem->NHharm, Elem->NVharm,
             Elem->By, Elem->Bx, Elem->T1, Elem->T2, Elem->R1, Elem->R2,
@@ -313,14 +307,12 @@ MODULE_DEF(GWigSymplecticRadPass)        /* Dummy module initialisation */
 void mexFunction(       int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
     if (nrhs >= 2) {
-        double rest_energy = 0.0;
-        double charge = -1.0;
         double *r_in;
         const mxArray *ElemData = prhs[0];
         int num_particles = mxGetN(prhs[1]);
         double *By, *Bx;
         double *R1, *R2, *T1, *T2;
-        double Ltot, Lw, Bmax, Energy;
+        double Ltot, Lw, Bmax;
         int Nstep, Nmeth;
         int NHharm, NVharm;
         if (mxGetM(prhs[1]) != 6) mexErrMsgIdAndTxt("AT:WrongArg","Second argument must be a 6 x N matrix");
@@ -336,35 +328,37 @@ void mexFunction(       int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs
         Bx = atGetDoubleArray(ElemData, "Bx"); check_error();
         GWigCheckKz(NHharm, NVharm, By, Bx); check_error();
         /* Optional fields */
-        Energy = atGetOptionalDouble(ElemData, "Energy",0.0); check_error();
         R1 = atGetOptionalDoubleArray(ElemData, "R1"); check_error();
         R2 = atGetOptionalDoubleArray(ElemData, "R2"); check_error();
         T1 = atGetOptionalDoubleArray(ElemData, "T1"); check_error();
         T2 = atGetOptionalDoubleArray(ElemData, "T2"); check_error();
-        if (nrhs > 2) atProperties(prhs[2], &Energy, &rest_energy, &charge);
+
+        double energy = 0.0;
+        double rest_energy = 0.0;
+        double charge = -1.0;
+        if (nrhs > 2) atProperties(prhs[2], &energy, &rest_energy, &charge);
 
         /* ALLOCATE memory for the output array of the same size as the input  */
         plhs[0] = mxDuplicateArray(prhs[1]);
         r_in = mxGetDoubles(plhs[0]);
 
-        double gamma = atGamma(Energy, Energy, rest_energy);
-        double invbetagamma2 = rest_energy*rest_energy/((Energy - rest_energy)*(Energy + rest_energy));
-        GWigSymplecticRadPass(r_in, gamma, atMassRatio(rest_energy), charge, invbetagamma2, Ltot, Lw, Bmax, Nstep, Nmeth,
+        double gamma0 = atGamma(energy, energy, rest_energy);
+        double invbetagamma2 = atInvBetaGamma2(energy, rest_energy);
+        GWigSymplecticRadPass(r_in, gamma0, atMassRatio(rest_energy), charge, invbetagamma2, Ltot, Lw, Bmax, Nstep, Nmeth,
             NHharm, NVharm, By, Bx, T1, T2, R1, R2, num_particles, NULL);
     }
     else if (nrhs == 0) {
         /* list of required fields */
-        plhs[0] = mxCreateCellMatrix(10,1);
-        mxSetCell(plhs[0],0,mxCreateString("Energy"));
-        mxSetCell(plhs[0],1,mxCreateString("Length"));
-        mxSetCell(plhs[0],2,mxCreateString("Lw"));
-        mxSetCell(plhs[0],3,mxCreateString("Bmax"));
-        mxSetCell(plhs[0],4,mxCreateString("Nstep"));
-        mxSetCell(plhs[0],5,mxCreateString("Nmeth"));
-        mxSetCell(plhs[0],6,mxCreateString("NHharm"));
-        mxSetCell(plhs[0],7,mxCreateString("NVharm"));
-        mxSetCell(plhs[0],8,mxCreateString("By"));
-        mxSetCell(plhs[0],9,mxCreateString("Bx"));
+        plhs[0] = mxCreateCellMatrix(9,1);
+        mxSetCell(plhs[0],0,mxCreateString("Length"));
+        mxSetCell(plhs[0],1,mxCreateString("Lw"));
+        mxSetCell(plhs[0],2,mxCreateString("Bmax"));
+        mxSetCell(plhs[0],3,mxCreateString("Nstep"));
+        mxSetCell(plhs[0],4,mxCreateString("Nmeth"));
+        mxSetCell(plhs[0],5,mxCreateString("NHharm"));
+        mxSetCell(plhs[0],6,mxCreateString("NVharm"));
+        mxSetCell(plhs[0],7,mxCreateString("By"));
+        mxSetCell(plhs[0],8,mxCreateString("Bx"));
         if (nlhs>1) {
             /* list of optional fields */
             plhs[1] = mxCreateCellMatrix(4,1);
