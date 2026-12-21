@@ -105,26 +105,34 @@ theta  = --- B
     #else
     double B2P = B2perp(ImSum, ReSum + irho, x, xpr, y ,ypr);
     #endif
-    double factor = L / sqrt(1.0 - SQR(xpr) - SQR(ypr)) * (SQR(dp1) + invbetagamma2);
+    double half_length = 0.5 * L;
+    double path_length = L / sqrt(1.0 - SQR(xpr) - SQR(ypr));
+    double factor = path_length * (SQR(dp1) + invbetagamma2);
+    double momentum_loss = rad_const * B2P * factor * (1.0 - rad_const * B2P * path_length * dp1);
+
+    r6[1] -= half_length * ReSum;
+    r6[3] += half_length * ImSum;
 
     #ifdef DIFFUSION
     /* Propagation of the diffusion matrix */
     if (bdiff) {
-        thinkickM(r6, A, B, max_order, L, 0.0, bdiff);
+        thinkickM(r6, A, B, max_order, half_length, 0.0, bdiff);
         thinkickB(r6, ReSum, ImSum, diff_const, B2P, factor, invbetagamma2, bdiff);
+        thinkickM(r6, A, B, max_order, half_length, 0.0, bdiff);
     }
     #endif /*DIFFUSION*/
 
     /* Momentum loss */
-    r6[4] -= rad_const * B2P * factor;
+    double momentum_ratio = 1.0 - momentum_loss * p_norm;
+    r6[4] -= momentum_loss;
+    r6[1] *= momentum_ratio;
+    r6[3] *= momentum_ratio;
 
-    /* Recalculate momenta from angles after losing energy */
-    dp1 = 1.0 + r6[4];
-    r6[1] = xpr * dp1;
-    r6[3] = ypr * dp1;
-    #endif /* RADIATION */
-
+    r6[1] -= half_length * ReSum;
+    r6[3] += half_length * ImSum;
+    #else
     /* Multipole kick */
     r6[1] -= L * ReSum;
     r6[3] += L * ImSum;
+    #endif /* RADIATION */
 }

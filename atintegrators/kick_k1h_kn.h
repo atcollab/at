@@ -107,18 +107,25 @@ theta  = --- B  + ----------
     #endif
     double path_length = L * (1.0 + x*irho) / sqrt(1.0 - xpr*xpr - ypr*ypr);
     double factor = path_length * (SQR(dp1) + invbetagamma2);
+    double momentum_loss = rad_const * B2P * factor * (1.0 - rad_const * B2P * path_length * dp1);
+    double half_length = 0.5 * L;
+    double transverse_kick_x = ReSum + irho*(B[0]*x + B1*(x*x-0.5*y*y));
+    double transverse_kick_y = ImSum + irho*B1*x*y;
+
+    r6[1] -= half_length * transverse_kick_x;
+    r6[3] += half_length * transverse_kick_y;
 
     /* Momentum loss */
-    double momentum_loss = rad_const * B2P * factor;
-    r6[4] -= momentum_loss * (1.0 - rad_const * B2P * path_length * dp1);
+    double momentum_ratio = 1.0 - momentum_loss * p_norm;
+    r6[4] -= momentum_loss;
+    r6[1] *= momentum_ratio;
+    r6[3] *= momentum_ratio;
 
-    /* Recalculate momenta from angles after losing energy */
-    dp1 = 1.0 + r6[4];
-    r6[1] = xpr * dp1;
-    r6[3] = ypr * dp1;
-    #endif /* RADIATION */
-
+    r6[1] -= half_length * transverse_kick_x;
+    r6[3] += half_length * transverse_kick_y;
+    #else
     /* Multipole kick */
     r6[1] -= L * (ReSum + irho*(B[0]*x + B1*(x*x-0.5*y*y)));
     r6[3] += L * (ImSum + irho*B1*x*y);
+    #endif /* RADIATION */
 }
