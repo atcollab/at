@@ -105,10 +105,12 @@ theta  = --- B  + ----------
     #else
     double B2P = B2perp(ImSum, ReSum + irho, irho, x, xpr, y ,ypr);
     #endif
-    double factor = L * (1.0 + x*irho) / sqrt(1.0 - xpr*xpr - ypr*ypr) * (SQR(dp1) + invbetagamma2);
+    double path_length = L * (1.0 + x*irho) / sqrt(1.0 - xpr*xpr - ypr*ypr);
+    double factor = path_length * (SQR(dp1) + invbetagamma2);
 
     /* Momentum loss */
-    r6[4] -= rad_const * B2P * factor;
+    double momentum_loss = rad_const * B2P * factor;
+    r6[4] -= momentum_loss * (1.0 - rad_const * B2P * path_length * dp1);
 
     /* Recalculate momenta from angles after losing energy */
     dp1 = 1.0 + r6[4];

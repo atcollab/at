@@ -107,7 +107,7 @@ theta  = --- B  + ----------
     #endif
     double path_length = L * (1.0 + x*irho + (SQR(xpr) + SQR(ypr)) / 2.0);
     double factor = path_length * (SQR(dp1) + invbetagamma2);
-    double momentum_loss = rad_const * B2P * factor;
+    double momentum_loss = rad_const * B2P * factor * (1.0 - rad_const * B2P * path_length * dp1);
 
     r6[1] -= half_length * (transverse_kick_x - irho*r6[4]);
     r6[3] += half_length * transverse_kick_y;
