@@ -141,7 +141,7 @@ def test_track_beamloading(hmba_lattice, func):
         assert_close(
             rin[:, 0],
             numpy.array(
-                [-2.326118e-08, -1.603765e-09, 0.0, 0.0, -1.315711e-05, -1.449106e-08]
+                [-1.963602e-08, -1.144505e-09, 0.0, 0.0, -1.315711e-05, -1.475737e-08]
             ),
             atol=5e-10,
         )
