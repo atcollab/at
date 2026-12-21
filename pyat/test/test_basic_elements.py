@@ -173,6 +173,20 @@ def test_multipole():
     assert m.PassMethod == "StrMPoleSymplectic4Pass"
 
 
+def test_new_from_dict_pads_polynoms():
+    d = elements.Dipole.new_from_dict(
+        FamName="bend",
+        Length=1.0,
+        PassMethod="BndMPoleSymplectic4Pass",
+        BendingAngle=0.01,
+        PolynomA=[0.0, 0.0],
+        PolynomB=[0.0, 0.0],
+        MaxOrder=2,
+    )
+    np.testing.assert_equal(d.PolynomA, [0.0, 0.0, 0.0])
+    np.testing.assert_equal(d.PolynomB, [0.0, 0.0, 0.0])
+
+
 @pytest.mark.parametrize(
     "element_type,args",
     [
