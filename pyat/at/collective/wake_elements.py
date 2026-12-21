@@ -87,6 +87,11 @@ class WakeElement(Collective, Element):
     def set_normfactxy(self, ring):
         """Set the transverse NormFact to 1/beta at the element location."""
         refpts = [i for i, elem in enumerate(ring) if elem is self]
+        if not refpts:
+            raise AtError(
+                f"Element {self.FamName!r} is not in the ring: "
+                "insert it before calling set_normfactxy"
+            )
         _, _, elemdata = ring.get_optics(refpts=refpts)
         self.NormFact[0] = 1 / elemdata.beta[0, 0]
         self.NormFact[1] = 1 / elemdata.beta[0, 1]
