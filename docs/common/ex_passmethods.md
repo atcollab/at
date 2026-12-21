@@ -82,6 +82,18 @@ optics). This can be mitigated by increasing the differentiation steps `XYStep`
 and `DPStep` with respect to their default values.
 ```
 
+(ExactCurvilinearBendPass)=
+## `ExactCurvilinearBendPass`
+Same as [ExactSectorBendPass](#ExactSectorBendPass), with the multipole field
+expanded in the curvilinear frame of the magnet so that it satisfies the Maxwell
+equations with the metric factor {math}`1+hx`. PolynomB and PolynomA give the field
+on the median plane, the off-plane terms follow from the recursion
+{math}`(j+1)X_{j+1}=Y_j'`, {math}`(j+1)Y_{j+1}=-(X_j'+hX_j/(1+hx))`
+with {math}`B_y=\sum_j Y_j(x)y^j`, {math}`B_x=\sum_j X_j(x)y^j`, truncated at the order
+{math}`\max(n+2, 4)` where {math}`n` is the highest non-zero multipole. This is the
+field model of elegant's CSBEND. `ExactCurvilinearBendRadPass` and
+`ExactCurvilinearBendQuantPass` add synchrotron radiation and quantum excitation.
+
 (ExactRectangularBendPass)=
 ## `ExactRectangularBendPass`
 Exact integration in a bending magnet with Cartesian layout.
@@ -167,6 +179,38 @@ PolynomB, PolynomA, MaxOrder, NumIntSteps
 
 Length, BendingAngle, EntranceAngle, ExitAngle
 : see [BndMPoleSymplectic4Pass](#BndMPoleSymplectic4Pass)
+
+(ExactCorrectorPass)=
+## `ExactCorrectorPass`
+Exact integration through a uniform dipole field in a straight frame.
+
+The field is tilted by {math}`\arctan(\tan\theta_v/\tan\theta_h)` and its strength
+is such that the reference particle exits with slopes
+{math}`(\tan\theta_h, \tan\theta_v)`, where {math}`(\theta_h, \theta_v)` is
+*KickAngle*. The map is the bend-kick map in Cartesian geometry (Eq. 12.39 in
+[^Forest]), as in elegant's EKICKER. With `Length=0`, it reduces to a thin kick.
+Correctors using it are not split, since the map of a fraction of the element is
+not the fraction of the kick.
+
+Length, KickAngle, FieldScaling
+: see `CorrectorPass`
+
+(Lindberg)=
+## Hwang-Lindberg dipole fringe field
+`FringeBendEntrance=5`, `FringeBendExit=5` select the nonlinear dipole fringe field
+model of K. Hwang and R. Lindberg [^Lindberg], as implemented in elegant
+(CSBEND `EDGE_EFFECTS=4`). It is available in all dipole passmethods. It uses
+`FullGap` (must be non-zero), `FringeInt1`, `FringeInt2` and the pole-face
+curvatures `H1`, `H2` [m⁻¹]. In passmethods with a straight frame, it is applied in the
+curvilinear frame with the edge angle, as in elegant, followed by the exact wedge into
+the magnet frame, so that sector and rectangular magnets give the same edge map.
+
+The model shifts the trajectory inside the magnet by
+{math}`\pi^2 g^2 \sec^2\varepsilon / (6\rho(1+\delta))` at each edge, which changes
+the path length of the reference particle.
+
+[^Lindberg]: K. Hwang, R. Lindberg, as implemented in elegant
+(src/csbend.c, dipoleFringeKHwangRLindberg), see https://github.com/rtsoliday/elegant.
 
 [^Forest]: Étienne Forest, _Beam Dynamics, a new Attitude and Framework_, 
 Harwood Academic Publishers.
