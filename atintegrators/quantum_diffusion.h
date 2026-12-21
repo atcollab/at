@@ -485,6 +485,10 @@ static void photon_emission(const double *r_start, double *r6, double SL, double
             dee = dee + getEnergy(rng, ec);
         }
         r6[4] = r6[4] - dee;
+        r6[0] += dee * p_norm * dxp * SL / 6.0;
+        r6[2] += dee * p_norm * dyp * SL / 6.0;
+        r6[1] += 0.5 * dee * dxp;
+        r6[3] += 0.5 * dee * dyp;
     }
     r6[1] = r6[1] * p_norm * (1 + r6[4]);
     r6[3] = r6[3] * p_norm * (1 + r6[4]);
