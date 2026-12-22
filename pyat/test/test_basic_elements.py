@@ -173,18 +173,17 @@ def test_multipole():
     assert m.PassMethod == "StrMPoleSymplectic4Pass"
 
 
-def test_new_from_dict_pads_polynoms():
-    d = elements.Dipole.new_from_dict(
-        FamName="bend",
+def test_maxorder_exceeds_polynoms():
+    q = elements.Quadrupole.new_from_dict(
+        FamName="q",
         Length=1.0,
-        PassMethod="BndMPoleSymplectic4Pass",
-        BendingAngle=0.01,
+        PassMethod="StrMPoleSymplectic4Pass",
         PolynomA=[0.0, 0.0],
         PolynomB=[0.0, 0.0],
         MaxOrder=2,
     )
-    np.testing.assert_equal(d.PolynomA, [0.0, 0.0, 0.0])
-    np.testing.assert_equal(d.PolynomB, [0.0, 0.0, 0.0])
+    with pytest.raises(ValueError):
+        q.track(np.zeros((6, 1)))
 
 
 @pytest.mark.parametrize(

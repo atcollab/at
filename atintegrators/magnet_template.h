@@ -218,14 +218,32 @@ static void magnet(double *r, double le, double bending_angle,
 }
 
 #if defined(MATLAB_MEX_FILE) || defined(PYAT)
+static void check_polynom(const char *name, int msz, int nsz, int max_order)
+{
+#ifdef PYAT
+    if (nsz > 0)
+        atError("%s must be a 1-D array.", name);
+    else if (msz < max_order+1)
+        atError("%s has length %d, MaxOrder=%d requires at least %d.", name, msz, max_order, max_order+1);
+#else
+    if ((msz != 1) && (nsz != 1))
+        atError("%s must be a vector.", name);
+    else if (msz*nsz < max_order+1)
+        atError("%s has length %d, MaxOrder=%d requires at least %d.", name, msz*nsz, max_order, max_order+1);
+#endif
+}
+
 ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         double *r_in, int num_particles, struct parameters *Param)
 {
     if (!Elem) {
         double Length=atGetDouble(ElemData,"Length"); check_error();
-        double *PolynomA=atGetDoubleArray(ElemData,"PolynomA"); check_error();
-        double *PolynomB=atGetDoubleArray(ElemData,"PolynomB"); check_error();
+        int msz_A, nsz_A, msz_B, nsz_B;
+        double *PolynomA=atGetDoubleArraySz(ElemData,"PolynomA", &msz_A, &nsz_A); check_error();
+        double *PolynomB=atGetDoubleArraySz(ElemData,"PolynomB", &msz_B, &nsz_B); check_error();
         int MaxOrder=atGetLong(ElemData,"MaxOrder"); check_error();
+        check_polynom("PolynomA", msz_A, nsz_A, MaxOrder); check_error();
+        check_polynom("PolynomB", msz_B, nsz_B, MaxOrder); check_error();
         MAGNET_ARGUMENTS
         /*optional fields*/
         #if defined(RADIATION) || defined(QUANTUM)
@@ -336,9 +354,12 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         if (mxGetM(prhs[1]) != 6) mexErrMsgTxt("Second argument must be a 6 x N matrix");
 
         double Length=atGetDouble(ElemData,"Length"); check_error();
-        double *PolynomA=atGetDoubleArray(ElemData,"PolynomA"); check_error();
-        double *PolynomB=atGetDoubleArray(ElemData,"PolynomB"); check_error();
+        int msz_A, nsz_A, msz_B, nsz_B;
+        double *PolynomA=atGetDoubleArraySz(ElemData,"PolynomA", &msz_A, &nsz_A); check_error();
+        double *PolynomB=atGetDoubleArraySz(ElemData,"PolynomB", &msz_B, &nsz_B); check_error();
         int MaxOrder=atGetLong(ElemData,"MaxOrder"); check_error();
+        check_polynom("PolynomA", msz_A, nsz_A, MaxOrder); check_error();
+        check_polynom("PolynomB", msz_B, nsz_B, MaxOrder); check_error();
         MAGNET_ARGUMENTS
         /*optional fields*/
         int NumIntSteps=atGetOptionalLong(ElemData,"NumIntSteps", 0); check_error();

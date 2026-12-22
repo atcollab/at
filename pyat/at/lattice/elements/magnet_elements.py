@@ -287,13 +287,7 @@ class ThinMultipole(Element):
     def new_from_dict(cls, **elem_dict) -> Element:
         # Remove the KickAngle attribute possibly present in old files
         elem_dict.pop("KickAngle", None)
-        elem = super().new_from_dict(**elem_dict)
-        len_ab = getattr(elem, "MaxOrder", -1) + 1
-        for name in ("PolynomA", "PolynomB"):
-            poly = getattr(elem, name, None)
-            if poly is not None and len(poly) < len_ab:
-                elem.__dict__[name] = np.pad(poly, (0, len_ab - len(poly)))
-        return elem
+        return super().new_from_dict(**elem_dict)
 
     # noinspection PyPep8Naming
     @property
