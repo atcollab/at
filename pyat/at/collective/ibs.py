@@ -32,12 +32,11 @@ import numpy as np
 from scipy.optimize import root
 
 from ..constants import e_mass, qe
-from ..lattice import All, AtError, Collective, Element, Lattice, RFCavity, check_6d
+from ..lattice import All, AtError, Collective, Element, Lattice, check_6d
 
 # noinspection PyProtectedMember
 from ..lattice.elements.conversions import _array
 from ..physics.amat import jmat
-from ..tracking.utils import _cavity_phase, _phase_lag, _rf_voltage_slope
 from ._ibs import growth_rates
 
 
@@ -63,7 +62,8 @@ class IBSModel(Enum):
     #: 6D mode matrices, including synchro-betatron coupling (Kubo, Oide)
     MODES_6D = 1
     #: 4D transverse modes with dispersion and an upright longitudinal
-    #: ellipse: independent of the energy and RF settings
+    #: ellipse. The longitudinal kick acts on the momentum only, its growth
+    #: does not depend on the energy and RF settings
     MODES_4D = 2
 
 
@@ -104,8 +104,8 @@ def _ibs_optics(ring: Lattice, step: float, refpt: int = 0, model: IBSModel = IB
         optics: (21, N) array: trapezoidal integration weights normalised to
           1, for the ring averages of the growth rates and Coulomb logarithm,
           :math:`D_x, D_y`, and the upper triangles of the momentum blocks
-          :math:`P_k` of :math:`J^TR_kJ` in the Bjorken-Mtingwa coordinates
-          :math:`(p_x, \delta/\gamma, p_y)`, for the 3 modes. The longitudinal
+          :math:`P_k` of :math:`J^TR_kJ` in the coordinates
+          :math:`(p_x, \delta, p_y)`, for the 3 modes. The longitudinal
           mode matrix is divided by its :math:`\delta\delta` element at
           *refpt*, so that its emittance is :math:`\sigma_\delta^2` at
           *refpt*
@@ -115,8 +115,7 @@ def _ibs_optics(ring: Lattice, step: float, refpt: int = 0, model: IBSModel = IB
     w = np.convolve(np.diff(s_pos), [1.0, 1.0])
     q = _J.T @ rmat @ _J
     q[:, 2] *= rref[0, 2, 4, 4]
-    scale = np.array([1.0, ring.gamma, 1.0])
-    pmat = q[:, :, _MOM][:, :, :, _MOM] * np.outer(scale, scale)
+    pmat = q[:, :, _MOM][:, :, :, _MOM]
     iu = np.triu_indices(3)
     return np.vstack(
         (
@@ -339,15 +338,6 @@ def ibs_equilibrium(
     return result(emit, time=np.array(times), history=np.array(evolution))
 
 
-def _element_arrays(ring: Lattice, step: float, refpt: int, model: IBSModel):
-    """Sampled optics, kick shapes and mode matrices of an IBSElement."""
-    optics = _ibs_optics(ring, step, refpt, model)
-    rmat, amat, _, _ = _mode_matrices(ring, refpt, model, refpt)
-    scale = np.sqrt([1.0, 1.0, rmat[0, 2, 4, 4]])
-    a = amat[0].reshape(6, 3, 2).transpose(1, 0, 2) / scale[:, None, None]
-    return optics, a.ravel(), (_J.T @ rmat[0, :2] @ _J).ravel()
-
-
 class IBSElement(Collective, Element):
     """Element applying IBS momentum kicks during tracking.
 
@@ -376,10 +366,9 @@ class IBSElement(Collective, Element):
         radiating lattice, the longitudinal growth is then wrong by several
         percent.
 
-    The optics are frozen at the energy and RF settings of *ring*. During
-    energy or RF ramps, only the Lorentz factor and the bunch shape are
-    updated: by default, the element then switches to
-    :py:attr:`IBSModel.MODES_4D`, which does not depend on them otherwise.
+    The optics are frozen at the energy and RF settings of *ring*, only the
+    Lorentz factor follows the energy. Tracking with energy or RF ramps
+    requires :py:attr:`IBSModel.MODES_4D`.
 
     The kicks are computed by the ``IBSPass`` C pass method, with random
     numbers from the AT C generators, seeded with :py:func:`.reset_rng`.
@@ -395,13 +384,8 @@ class IBSElement(Collective, Element):
         _optics=lambda v: _array(v, (21, -1)),
         _local_kicks=lambda v: _array(v, (36,)),
         _local_modes=lambda v: _array(v, (72,)),
-        _ramp_optics=lambda v: _array(v, (21, -1)),
-        _ramp_local_kicks=lambda v: _array(v, (36,)),
-        _ramp_local_modes=lambda v: _array(v, (72,)),
         _rates=lambda v: _array(v, (-1, 3)),
-        _ref_energy=float,
-        _ref_energy_loss=float,
-        _ref_rf_slope=float,
+        _model=str,
     )
 
     def __init__(
@@ -413,7 +397,7 @@ class IBSElement(Collective, Element):
         nslice: int = 51,
         step: float = 0.5,
         refpt: int = 0,
-        model: IBSModel | None = None,
+        model: IBSModel = IBSModel.MODES_6D,
         **kwargs,
     ):
         """
@@ -434,9 +418,7 @@ class IBSElement(Collective, Element):
               [m]
             refpt:          Index in *ring* where the element will be
               inserted. Default: 0, entrance (or end) of *ring*.
-            model:          Optics model, see :py:class:`IBSModel`. Default:
-              :py:attr:`IBSModel.MODES_6D`, or :py:attr:`IBSModel.MODES_4D`
-              when tracking with energy or RF ramps
+            model:          Optics model, see :py:class:`IBSModel`
 
         Attributes:
             rates:  Emittance growth rates [1/s] of each bunch, shape
@@ -445,24 +427,16 @@ class IBSElement(Collective, Element):
         kwargs.setdefault("PassMethod", self.default_pass[True])
         self.UpdateTurns = update_turns
         self.NSlice = nslice
-        self._optics, self._local_kicks, self._local_modes = _element_arrays(
-            ring, step, refpt, IBSModel.MODES_6D if model is None else model
-        )
-        if model is None:
-            self._ramp_optics, self._ramp_local_kicks, self._ramp_local_modes = _element_arrays(
-                ring, step, refpt, IBSModel.MODES_4D
-            )
+        self._optics = _ibs_optics(ring, step, refpt, model)
+        rmat, amat, _, _ = _mode_matrices(ring, refpt, model, refpt)
+        scale = np.sqrt([1.0, 1.0, rmat[0, 2, 4, 4]])
+        a = amat[0].reshape(6, 3, 2).transpose(1, 0, 2) / scale[:, None, None]
+        if model is IBSModel.MODES_4D:
+            a[2] *= [np.sqrt(2.0), 0.0]
+        self._local_kicks = a.ravel()
+        self._local_modes = (_J.T @ rmat[0, :2] @ _J).ravel()
         self._rates = np.full((ring.nbunch, 3), np.nan)
-        self._ref_energy = ring.energy
-        self._ref_energy_loss = ring.energy_loss / ring.periodicity
-        cavities = [elem for elem in ring if isinstance(elem, RFCavity)]
-        self._ref_rf_slope = _rf_voltage_slope(
-            np.array([[ring.particle.charge * cav.Voltage] for cav in cavities]),
-            np.array([[cav.Frequency] for cav in cavities]),
-            np.array([[_cavity_phase(cav, ring.beta, cav.Frequency, _phase_lag(cav))] for cav in cavities]),
-            self._ref_energy_loss,
-            -np.sign(ring.disable_6d(copy=True).slip_factor),
-        )[0]
+        self._model = model.name
         super().__init__(family_name, **kwargs)
 
     @property

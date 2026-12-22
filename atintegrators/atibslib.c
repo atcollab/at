@@ -5,8 +5,9 @@
  * The optics are given as a (21, npoints) Fortran-ordered array, one column
  * per point: integration weight (normalised to 1), Dx, Dy, P1[6], P2[6],
  * P3[6]. Pk is the momentum block of J^T Rk J for the 6D mode k in the
- * coordinates (px, delta/gamma, py), the longitudinal mode being scaled so
- * that its emittance is sigma_delta^2.
+ * coordinates (px, delta, py), the longitudinal mode being scaled so
+ * that its emittance is sigma_delta^2. The Bjorken-Mtingwa coordinates
+ * (px, delta/gamma, py) are applied with the beam energy.
  *
  * Model: J.D. Bjorken, S.K. Mtingwa, Part. Accel. 13, 115 (1983), as modified
  * in MAD-X: F. Antoniou, F. Zimmermann, CERN-ATS-2012-066. Coulomb logarithm
@@ -104,6 +105,7 @@ static void ibs_bjorken_mtingwa(int npoints, const double *optics, double gamma,
                                 const struct ibs_beam *b, double *integrals)
 {
     double iemit[3] = {1.0/b->emitx, 1.0/b->emity, 1.0/(b->sigma_e*b->sigma_e)};
+    double gamma_scale[6] = {1.0, gamma, 1.0, gamma*gamma, gamma, 1.0};
     int i, j, k;
     integrals[0] = integrals[1] = integrals[2] = 0.0;
     for (i = 0; i < npoints; i++) {
@@ -111,7 +113,7 @@ static void ibs_bjorken_mtingwa(int npoints, const double *optics, double gamma,
         double lk[3][6], l[6] = {0.0}, adj[6], m[6];
         for (k = 0; k < 3; k++) {
             for (j = 0; j < 6; j++) {
-                lk[k][j] = o[3+6*k+j]*iemit[k];
+                lk[k][j] = o[3+6*k+j]*iemit[k]*gamma_scale[j];
                 l[j] += lk[k][j];
             }
         }

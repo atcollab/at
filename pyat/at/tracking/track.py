@@ -21,7 +21,7 @@ import numpy
 
 from .atpass import atpass as _atpass, elempass as _elempass, reset_rng
 from .utils import fortran_align, has_collective, format_results
-from .utils import initialize_lpass, disable_varelem, variable_refs
+from .utils import initialize_lpass, disable_varelem, variable_refs, ramped_lattice
 from ..lattice import AtError, AtWarning, DConstant, random
 from ..lattice import Lattice, Element, Refpts, End
 from ..lattice import get_uint32_index
@@ -277,14 +277,8 @@ def lattice_track(
           accounts for the revolution times and RF frequencies of all
           previous turns. Collective elements follow the energy. The bunch
           charges are constant: the lattice ``beam_current`` refers to the
-          energy of turn 0 of the ramp. For
-          :py:class:`.BeamLoadingElement`, ``Voltage``, ``Frequency`` and
-          ``PhaseLag`` can be ramped, the cavity set point is changed and the
-          generator follows through the feedback. Other attributes of
-          collective elements cannot be ramped. The bunch length scaling of
-          :py:class:`.IBSElement` follows the RF voltage slope at the stable
-          synchronous phase, assuming adiabatic changes and an energy loss
-          scaling as the 4th power of the energy.
+          energy of turn 0 of the ramp. Energy and RF ramps require
+          :py:class:`.IBSElement` with ``model=IBSModel.MODES_4D``.
           Default: no ramp
         unfold_beam (bool): Internal beam folding activate, this
           assumes the input particles are in bucket 0, works only
@@ -387,19 +381,20 @@ def lattice_track(
 
     start_method = kwargs.pop("start_method", None)
     pool_size = kwargs.pop("pool_size", None)
-    if use_mp:
-        kwargs.update({"pool_size": pool_size, "start_method": start_method})
-        rout = _plattice_pass(lattice, r_in, nturns=nturns, refpts=refpts, **kwargs)
-    else:
-        rout = _lattice_pass(
-            lattice,
-            r_in,
-            nturns=nturns,
-            refpts=refpts,
-            use_gpu=use_gpu,
-            no_varelem=False,
-            **kwargs,
-        )
+    with ramped_lattice(lattice, kwargs):
+        if use_mp:
+            kwargs.update({"pool_size": pool_size, "start_method": start_method})
+            rout = _plattice_pass(lattice, r_in, nturns=nturns, refpts=refpts, **kwargs)
+        else:
+            rout = _lattice_pass(
+                lattice,
+                r_in,
+                nturns=nturns,
+                refpts=refpts,
+                use_gpu=use_gpu,
+                no_varelem=False,
+                **kwargs,
+            )
 
     if kwargs.get("losses", False):
         rout, lm = rout

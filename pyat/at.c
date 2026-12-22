@@ -355,7 +355,7 @@ static int set_element_ramps(PyObject *element_ramps, int nturn)
         double value = ((double *)PyArray_DATA((PyArrayObject *)PyTuple_GET_ITEM(ramp, 3)))[nturn];
         if (item < 0) {
             PyObject *pyvalue = PyFloat_FromDouble(value);
-            int status = PyObject_SetAttr(element_list[elem_index], attribute, pyvalue);
+            int status = PyObject_GenericSetAttr(element_list[elem_index], attribute, pyvalue);
             Py_DECREF(pyvalue);
             if (status) return -1;
         }
@@ -365,10 +365,8 @@ static int set_element_ramps(PyObject *element_ramps, int nturn)
             ((double *)PyArray_DATA((PyArrayObject *)array))[item] = value;
             Py_DECREF(array);
         }
-        if (PyObject_IsTrue(PyTuple_GET_ITEM(ramp, 4))) {
-            free(elemdata_list[elem_index]);
-            elemdata_list[elem_index] = NULL;
-        }
+        free(elemdata_list[elem_index]);
+        elemdata_list[elem_index] = NULL;
     }
     return 0;
 }

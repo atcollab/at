@@ -1,6 +1,5 @@
 #include "atelem.c"
 #include "atimplib.c"
-#include "atenergy.h"
 #include <math.h>
 #include <float.h>
 #include <stdio.h>
@@ -27,7 +26,7 @@ struct elem
 static void slice_beam(double *r_in,int num_particles,int nslice,int turn,
                        int nturns, int nbunch, double *weights, double *sposs,
                        double *means, double *stds, double *z_cuts,
-                       double *bunch_currents, double beam_current, double *bunch_spos,
+                       double *bunch_charges, double charge_to_current, double *bunch_spos,
                        double *fillpattern, int harmonic_number, double circumference){
 
     int i,ii,iii,ib;
@@ -93,8 +92,8 @@ static void slice_beam(double *r_in,int num_particles,int nslice,int turn,
             }
         }
         spos[i] = smin[ib]+(i%nslice+0.5)*hz[ib];
-        if(beam_current>0.0){
-            weight[i] *= bunch_currents[ib]/np_bunch[ib];
+        if(charge_to_current>0.0){
+            weight[i] *= bunch_charges[ib]*charge_to_current/np_bunch[ib];
         }else{
             weight[i] *= 1.0/np_bunch[ib]; 
         }    
@@ -117,8 +116,8 @@ static void slice_beam(double *r_in,int num_particles,int nslice,int turn,
 };
 
 
-void SliceMomentsPass(double *r_in, int nbunch, double *bunch_currents,
-                      double beam_current, double *bunch_spos, double *fillpattern,
+void SliceMomentsPass(double *r_in, int nbunch, double *bunch_charges,
+                      double charge_to_current, double *bunch_spos, double *fillpattern,
                       int harmonic_number, double circumference,
                       int num_particles, struct elem *Elem) {
 
@@ -135,7 +134,7 @@ void SliceMomentsPass(double *r_in, int nbunch, double *bunch_currents,
     
     if((turn>=startturn) && (turn<endturn)){
         slice_beam(r_in, num_particles, nslice, turn-startturn, nturns, nbunch,
-                   weights, sposs, means, stds, z_cuts, bunch_currents, beam_current,
+                   weights, sposs, means, stds, z_cuts, bunch_charges, charge_to_current,
                    bunch_spos, fillpattern, harmonic_number, circumference);
     }; 
 };
@@ -179,12 +178,12 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->nslice = nslice;
         Elem->z_cuts = z_cuts;
     }   
-    double *bunch_currents = atMalloc(Param->nbunch*sizeof(double));
-    for (int ibunch = 0; ibunch < Param->nbunch; ibunch++) bunch_currents[ibunch] = atBunchCurrent(Param, ibunch);
-    SliceMomentsPass(r_in, Param->nbunch, bunch_currents,
-                     atBeamCurrent(Param), Param->bunch_spos, Param->fillpattern,
+    double beam_charge = 0.0;
+    for (int ibunch = 0; ibunch < Param->nbunch; ibunch++) beam_charge += Param->bunch_charges[ibunch];
+    SliceMomentsPass(r_in, Param->nbunch, Param->bunch_charges,
+                     (beam_charge > 0.0 && Param->T0 > 0.0) ? 1.0/Param->T0 : 0.0,
+                     Param->bunch_spos, Param->fillpattern,
                      Param->harmonic_number, Param->RingLength, num_particles, Elem);
-    atFree(bunch_currents);
     Elem->turn++;
     return Elem;
 }

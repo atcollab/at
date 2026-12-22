@@ -44,9 +44,6 @@ struct elem
     double *local_kicks;    /* (3, 6, 2) */
     double *local_modes;    /* (2, 6, 6) */
     double *rates;          /* (nbunch, 3) emittance growth rates [1/s] */
-    double ref_energy;
-    double ref_rf_slope;
-    double *rf_slope;
 };
 
 static long ibs_slice(double ct, double ctmin, double ctmax, long nslice)
@@ -74,22 +71,6 @@ void IBSPass(double *r_in, int num_particles, struct elem *Elem, struct paramete
     double dt = atTimeSincePreviousPass(Param);
     int update = (Param->nturn % Elem->update_turns) == 0;
     int i, j, ib;
-    double ct_scale = Elem->rf_slope ? sqrt(Param->energy/Elem->ref_energy*Elem->ref_rf_slope/Elem->rf_slope[0]) : 1.0;
-    double gamma_ratio = (Elem->ref_energy > 0.0) ? Param->energy/Elem->ref_energy : 1.0;
-    double *optics = Elem->optics;
-    if (gamma_ratio != 1.0) {
-        int mode;
-        optics = atMalloc(IBS_NOPTICS*Elem->npoints*sizeof(double));
-        for (i = 0; i < IBS_NOPTICS*Elem->npoints; i++) optics[i] = Elem->optics[i];
-        for (i = 0; i < Elem->npoints; i++) {
-            for (mode = 0; mode < 3; mode++) {
-                double *p = optics + IBS_NOPTICS*i + 3 + 6*mode;
-                p[1] *= gamma_ratio;
-                p[3] *= gamma_ratio*gamma_ratio;
-                p[4] *= gamma_ratio;
-            }
-        }
-    }
 
     double *buffer = atCalloc(nbunch*(NMOMENTS + 2 + nslice + 3), sizeof(double));
     double *moments = buffer;
@@ -159,7 +140,7 @@ void IBSPass(double *r_in, int num_particles, struct elem *Elem, struct paramete
         b.bunch_length = sqrt(sigma[6*5+5]);
         if (update || atIsNaN(rates[ib])) {
             double r[3];
-            ibs_growth_rates(Elem->npoints, optics, &ring, &b, r);
+            ibs_growth_rates(Elem->npoints, Elem->optics, &ring, &b, r);
             for (j = 0; j < 3; j++) rates[ib + nbunch*j] = r[j];
         }
         double h2 = 0.0;
@@ -186,13 +167,11 @@ void IBSPass(double *r_in, int num_particles, struct elem *Elem, struct paramete
                 double n1 = k[c]*w*atrandn_r(Param->thread_rng, 0.0, 1.0);
                 double n2 = k[c]*w*atrandn_r(Param->thread_rng, 0.0, 1.0);
                 for (a = 0; a < 6; a++) dz[a] += ak[2*a]*n1 + ak[2*a+1]*n2;
-                if (c == 2) dz[5] += (ct_scale - 1.0)*(ak[10]*n1 + ak[11]*n2);
             }
             for (a = 0; a < 6; a++) r6[a] += dz[a];
         }
     }
     atFree(buffer);
-    if (optics != Elem->optics) atFree(optics);
 }
 
 #if defined(MATLAB_MEX_FILE) || defined(PYAT)
@@ -207,9 +186,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData, struct elem *Elem,
         double *local_kicks = atGetDoubleArray(ElemData, "_local_kicks"); check_error();
         double *local_modes = atGetDoubleArray(ElemData, "_local_modes"); check_error();
         double *rates = atGetDoubleArray(ElemData, "_rates"); check_error();
-        double ref_energy = atGetOptionalDouble(ElemData, "_ref_energy", 0.0); check_error();
-        double ref_rf_slope = atGetOptionalDouble(ElemData, "_ref_rf_slope", 0.0); check_error();
-        double *rf_slope = atGetOptionalDoubleArray(ElemData, "_rf_slope"); check_error();
         int dims[] = {Param->nbunch, 3};
         atCheckArrayDims(ElemData, "_rates", 2, dims); check_error();
         if (msz != IBS_NOPTICS) atError("_optics must have 21 rows."); check_error();
@@ -221,9 +197,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData, struct elem *Elem,
         Elem->local_kicks = local_kicks;
         Elem->local_modes = local_modes;
         Elem->rates = rates;
-        Elem->ref_energy = ref_energy;
-        Elem->ref_rf_slope = ref_rf_slope;
-        Elem->rf_slope = rf_slope;
     }
     IBSPass(r_in, num_particles, Elem, Param);
     for (int i = 0; i < 3*Param->nbunch; i++) {

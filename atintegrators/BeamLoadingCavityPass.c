@@ -49,7 +49,7 @@ struct elem
   long *samplestart;
   double *I_record; double *FFconst; double *IIRout; double *IIRcoef;
   double *pil_init;
-  double *voltage_factor; double *frequency; double *phase_lag;
+  double PhaseLag;
   double frame_beta;
   };
 
@@ -70,8 +70,6 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
                            int iturn, double betarel, double wakefact, double ramp_time_offset,
                            double frame_beta, double history_shift,
                            struct elem *Elem) {
-    double vfactor = Elem->voltage_factor ? Elem->voltage_factor[0] : 1.0;
-    double phase_lag = Elem->phase_lag ? Elem->phase_lag[0] : 0.0;
   
     // some wake definitions
     long nslice = Elem->nslice;
@@ -88,7 +86,7 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
     double *z_cuts = Elem->z_cuts;
     double *vbunch = Elem->vbunch;
     double *vbeam = Elem->vbeam;
-    double vcav_set[2] = {Elem->vcav[0]*vfactor, Elem->vcav[1]}; /* Vcav set points amplitude, phase */
+    double vcav_set[2] = {(Elem->cavitymode == 3) ? Elem->vcav[0] : Elem->Voltage, Elem->vcav[1]}; /* Vcav set points amplitude, phase */
     double *vbeam_phasor = Elem->vbeam_phasor;
     double *vgen_arr = Elem->vgen; // [vgen, thetag, psi]
         
@@ -97,13 +95,13 @@ void BeamLoadingCavityPass(double *r_in, int num_particles, int nbunch,
 
     // cavity related parameters
     double le = Elem->Length;
-    double rffreq = Elem->frequency ? Elem->frequency[0] : Elem->Frequency;
+    double rffreq = Elem->Frequency;
 
     double tlag = Elem->TimeLag;
     double qfactor = Elem->Qfactor; //loaded
     double rshunt = Elem->Rshunt; // loaded 
     int harmn = round(rffreq * revolution_period);    // cavity harmonic number
-    double ts = Elem->ts + betarel*C0*(ramp_time_offset - (harmn/rffreq - revolution_period)*nturn - phase_lag/(TWOPI*rffreq)); // expected beam final position
+    double ts = Elem->ts + betarel*C0*(ramp_time_offset - (harmn/rffreq - revolution_period)*nturn - Elem->PhaseLag/(TWOPI*rffreq)); // expected beam final position
 
     long cavitymode = Elem->cavitymode;
     long fbmode = Elem->fbmode;
@@ -327,7 +325,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         double TunerGain, TunerOffset, TunerAveragingPeriod, *TunerParams;
         double *VoltDelay, *PhaseDelay, *pil_init;
         
-        double Energy, Frequency, TimeLag, Length;
+        double Energy, Voltage, Frequency, TimeLag, PhaseLag, Length;
         double normfact, qfactor, rshunt, phis, ts, cutoff;
         double *gain;
         double *turnhistory;
@@ -335,7 +333,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         double *vbeam_buffer;
         double *vbunch_buffer;
         double *z_cuts;
-        double *voltage_factor, *frequency, *phase_lag;
 
         double *vbunch;
         double *vbeam_phasor;
@@ -356,9 +353,11 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         
         /*attributes for RF cavity*/
         Length=atGetDouble(ElemData,"Length"); check_error();
+        Voltage=atGetDouble(ElemData,"Voltage"); check_error();
         Frequency=atGetDouble(ElemData,"Frequency"); check_error();
         TimeLag=atGetOptionalDouble(ElemData,"TimeLag",0); check_error();
-        
+        PhaseLag=atGetOptionalDouble(ElemData,"PhaseLag",0); check_error();
+
         /*attributes for resonator*/
         nslice=atGetLong(ElemData,"_nslice"); check_error();
         nturns=atGetLong(ElemData,"_nturns"); check_error();
@@ -409,9 +408,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         IIRcoef=atGetOptionalDoubleArray(ElemData,"_IIRcoef"); check_error();
         IIRout=atGetOptionalDoubleArray(ElemData,"_IIRout"); check_error();
         pil_init=atGetOptionalDoubleArray(ElemData,"_pil_init"); check_error();
-        voltage_factor=atGetOptionalDoubleArray(ElemData,"_voltage_factor"); check_error();
-        frequency=atGetOptionalDoubleArray(ElemData,"_frequency"); check_error();
-        phase_lag=atGetOptionalDoubleArray(ElemData,"_phase_lag"); check_error();
         double frame_beta=atGetOptionalDouble(ElemData,"_beta",0.0); check_error();
 
 
@@ -433,9 +429,11 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem = (struct elem*)atMalloc(sizeof(struct elem));
         
         Elem->Length=Length;
+        Elem->Voltage=Voltage;
         Elem->Frequency=Frequency;
         Elem->Energy = Energy;
-        Elem->TimeLag=TimeLag;   
+        Elem->TimeLag=TimeLag;
+        Elem->PhaseLag=PhaseLag;
         Elem->nslice=nslice;
         Elem->nturnsw=nturns;
         Elem->normfact=normfact;
@@ -485,9 +483,6 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->IIRcoef=IIRcoef;
         Elem->IIRout=IIRout;
         Elem->pil_init=pil_init;
-        Elem->voltage_factor=voltage_factor;
-        Elem->frequency=frequency;
-        Elem->phase_lag=phase_lag;
         Elem->frame_beta=frame_beta;
 
     }
@@ -539,7 +534,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 
       double TunerGain, TunerOffset, TunerAveragingPeriod, *TunerParams;
       double *VoltDelay, *PhaseDelay, *pil_init;
-      double wakefact, Energy, Frequency, TimeLag, Length;
+      double wakefact, Energy, Voltage, Frequency, TimeLag, PhaseLag, Length;
       double normfact, qfactor, rshunt, betarel, phis, ts, cutoff;
       double *gain;
       double *turnhistory;
@@ -569,8 +564,10 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       
       /*attributes for RF cavity*/
       Length=atGetDouble(ElemData,"Length"); check_error();
+      Voltage=atGetDouble(ElemData,"Voltage"); check_error();
       Frequency=atGetDouble(ElemData,"Frequency"); check_error();
       TimeLag=atGetOptionalDouble(ElemData,"TimeLag",0); check_error();
+      PhaseLag=atGetOptionalDouble(ElemData,"PhaseLag",0); check_error();
       /*attributes for resonator*/
       nslice=atGetLong(ElemData,"_nslice"); check_error();
       nturns=atGetLong(ElemData,"_nturns"); check_error();
@@ -634,9 +631,11 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
       Elem = (struct elem*)atMalloc(sizeof(struct elem));
       Elem->Length=Length;
       Elem->cavitymode=cavitymode;
+      Elem->Voltage=Voltage;
       Elem->Frequency=Frequency;
       Elem->Energy = Energy;
-      Elem->TimeLag=TimeLag;   
+      Elem->TimeLag=TimeLag;
+      Elem->PhaseLag=PhaseLag;
       Elem->nslice=nslice;
       Elem->nturnsw=nturns;
       Elem->normfact=normfact;

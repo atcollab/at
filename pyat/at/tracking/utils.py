@@ -4,6 +4,7 @@ Utility functions for tracking simulations
 from __future__ import annotations
 import numpy
 import functools
+from contextlib import contextmanager
 from collections.abc import Sequence, Iterable
 from typing import Optional
 from ..lattice import Lattice, Element
@@ -24,8 +25,6 @@ DIMENSION_ERROR = 'Input to lattice_pass() must be a 6xN array.'
 _COLLECTIVE_ELEMS = (BeamMoments, SliceMoments, Collective)
 _VAR_ELEMS = (QuantumDiffusion, SimpleQuantDiff, VariableThinMultipole)
 _DISABLE_ELEMS = _COLLECTIVE_ELEMS + _VAR_ELEMS
-_BEAM_LOADING_RAMPS = {"Voltage": "_voltage_factor", "Frequency": "_frequency",
-                       "PhaseLag": "_phase_lag"}
 
 
 def _set_beam_monitors(ring: Sequence[Element], nbunch: int, nturns: int):
@@ -83,147 +82,81 @@ def _check_ramp(ramp, name: str) -> numpy.ndarray:
     return ramp
 
 
-def _check_energy_ramp(energy_ramp, rest_energy: float) -> numpy.ndarray:
-    """Function to validate the energy ramp"""
-    energy_ramp = _check_ramp(energy_ramp, "energy ramp")
-    if numpy.any(energy_ramp <= rest_energy):
-        msg = "energy ramp values must be larger than the rest energy"
-        raise AtError(msg)
-    return energy_ramp
-
-
-def _phase_lag(cavity: Element) -> float:
-    """Phase lag of a cavity as used by its pass method"""
-    if cavity.PassMethod == "BeamLoadingCavityPass":
-        return 0.0
-    return getattr(cavity, "PhaseLag", 0.0)
-
-
-def _cavity_phase(cavity: Element, beta, frequency, phase_lag, elapsed_cycles=0.0):
-    """RF phase seen by the reference particle"""
-    time_lag = 0.0 if cavity.PassMethod == "BeamLoadingCavityPass" else cavity.TimeLag
-    return 2.0 * numpy.pi * (elapsed_cycles - frequency * time_lag / (beta * clight)) - phase_lag
-
-
-def _rf_voltage_slope(voltages, frequencies, phases, energy_gain, slope_sign):
-    """Slope dV/dt of the total RF voltage at the stable synchronous time"""
-    omegas = 2.0 * numpy.pi * frequencies
-    main_omega = omegas.min(axis=0)
-    main_phasor = numpy.sum(numpy.isclose(omegas, main_omega) * voltages * numpy.exp(1j * phases), axis=0)
-    main_phase = numpy.arcsin(energy_gain / numpy.abs(main_phasor))
-    if slope_sign < 0:
-        main_phase = numpy.pi - main_phase
-    sync_time = numpy.angle(numpy.exp(1j * (main_phase - numpy.angle(main_phasor)))) / main_omega
-    for _ in range(5):
-        total_phases = omegas * sync_time + phases
-        sync_time -= ((numpy.sum(voltages * numpy.sin(total_phases), axis=0) - energy_gain)
-                      / numpy.sum(voltages * omegas * numpy.cos(total_phases), axis=0))
-    return numpy.sum(voltages * omegas * numpy.cos(omegas * sync_time + phases), axis=0)
-
-
-def _set_ramps(lattice, ramps: dict, kwargs) -> list[Element]:
-    """Function to convert the ramps into element ramps of the tracking engine"""
-    unknown = set(ramps) - {"energy", "elements"}
-    if unknown:
-        raise AtError(f"Unknown ramps: {unknown}")
-    particle = kwargs.get("particle", getattr(lattice, "particle", None))
-    rest_energy = 0.0 if particle is None else particle.rest_energy
-    charge = -1.0 if particle is None else particle.charge
-    lattice_energy = kwargs.get("energy", getattr(lattice, "energy", None))
-    lattice = list(lattice)
+def _element_values(lattice, ramps: dict) -> dict:
+    """Turn-by-turn values of the ramped element attributes"""
     values = {}
-    if "energy" in ramps:
-        kwargs["energy_ramp"] = _check_energy_ramp(ramps["energy"], rest_energy)
     for refpts, attribute, *item, ramp in ramps.get("elements", []):
         elem_indices = get_uint32_index(lattice, refpts, endpoint=False)
         if len(elem_indices) == 0:
             raise AtError(f"No element selected for the {attribute} ramp")
         for elem_index in elem_indices:
             values[int(elem_index), attribute, item[0] if item else -1] = _check_ramp(ramp, attribute)
-    ramp_lengths = {len(ramp) for ramp in values.values()}
+    return values
+
+
+def _add_phase_ramps(lattice, values, revolution_times, elapsed_times):
+    """Add the phase lags keeping the RF phase continuous for frequency ramps"""
+    for elem_index, attribute, _ in list(values):
+        if attribute == "Frequency":
+            frequency = values[elem_index, attribute, -1]
+            rf_cycles = numpy.cumsum(frequency * revolution_times) - frequency * revolution_times
+            phase_lag = values.get((elem_index, "PhaseLag", -1), getattr(lattice[elem_index], "PhaseLag", 0.0))
+            values[elem_index, "PhaseLag", -1] = phase_lag - 2.0 * numpy.pi * (rf_cycles - frequency * elapsed_times)
+
+
+def _set_ramps(lattice, ramps: dict, kwargs, originals: dict[int, Element]):
+    """Replace the ramped elements by copies and set the ramps of the tracking engine"""
+    unknown = set(ramps) - {"energy", "elements"}
+    if unknown:
+        raise AtError(f"Unknown ramps: {unknown}")
+    particle = kwargs.get("particle", getattr(lattice, "particle", None))
+    rest_energy = 0.0 if particle is None else particle.rest_energy
+    values = _element_values(lattice, ramps)
+    lengths = {len(ramp) for ramp in values.values()}
     if "energy" in ramps:
-        ramp_lengths.add(len(kwargs["energy_ramp"]))
-    if len(ramp_lengths) > 1:
+        energy_ramp = _check_ramp(ramps["energy"], "energy ramp")
+        if numpy.any(energy_ramp <= rest_energy):
+            raise AtError("energy ramp values must be larger than the rest energy")
+        kwargs["energy_ramp"] = energy_ramp
+        lengths.add(len(energy_ramp))
+    if len(lengths) > 1:
         raise AtError("All ramps must have the same length")
 
-    cavity_indices = [i for i, elem in enumerate(lattice) if isinstance(elem, RFCavity)]
-    ibs_indices = [i for i, elem in enumerate(lattice)
-                   if elem.PassMethod == "IBSPass" and getattr(elem, "_ref_rf_slope", 0.0) != 0.0]
-    frequency_ramped = any(attribute == "Frequency" for _, attribute, _ in values)
-    rf_ramped = any(elem_index in cavity_indices for elem_index, _, _ in values)
-    if frequency_ramped or (ibs_indices and ("energy" in ramps or rf_ramped)):
-        num_turns = ramp_lengths.pop()
-        energies = kwargs.get("energy_ramp")
-        if energies is None:
-            energies = numpy.full(num_turns, lattice_energy)
-        invbetagamma2 = rest_energy**2 / (energies**2 - rest_energy**2)
-        betas = 1.0 / numpy.sqrt(1.0 + invbetagamma2)
+    if "energy" in ramps or any(isinstance(lattice[i], RFCavity) for i, _, _ in values):
+        if any(elem.PassMethod == "IBSPass" and getattr(elem, "_model", "") != "MODES_4D" for elem in lattice):
+            raise AtError("Energy or RF ramps require IBSElements with model=IBSModel.MODES_4D")
+    if any(attribute == "Frequency" for _, attribute, _ in values):
+        lattice_energy = kwargs.get("energy", getattr(lattice, "energy", None))
+        energies = kwargs.get("energy_ramp", numpy.full(lengths.pop(), lattice_energy))
+        betas = 1.0 / numpy.sqrt(1.0 + rest_energy**2 / (energies**2 - rest_energy**2))
         revolution_times = sum(getattr(elem, "Length", 0.0) for elem in lattice) / (betas * clight)
-        elapsed_times = numpy.concatenate(([0.0], numpy.cumsum(revolution_times)[:-1]))
-        turns = numpy.arange(num_turns)
+        elapsed_times = numpy.cumsum(revolution_times) - revolution_times
+        _add_phase_ramps(lattice, values, revolution_times, elapsed_times)
 
-        def turn_values(elem_index, attribute, default):
-            return values.get((elem_index, attribute, -1), numpy.full(num_turns, default))
-
-        def elapsed_cycles(frequency, harmonic):
-            return frequency * elapsed_times - turns * harmonic
-
-        for elem_index, attribute, _ in list(values):
-            if attribute == "Frequency":
-                frequency = values[elem_index, attribute, -1]
-                harmonic = numpy.round(frequency[0] * revolution_times[0])
-                total_cycles = numpy.concatenate(([0.0], numpy.cumsum(frequency * revolution_times - harmonic)[:-1]))
-                phase_slip = 2.0 * numpy.pi * (total_cycles - elapsed_cycles(frequency, harmonic))
-                phase_lag = turn_values(elem_index, "PhaseLag", _phase_lag(lattice[elem_index]))
-                values[elem_index, "PhaseLag", -1] = phase_lag - phase_slip
-
-        if ibs_indices and ("energy" in ramps or rf_ramped):
-            cavities = [(i, lattice[i]) for i in cavity_indices]
-            voltages = numpy.array([turn_values(i, "Voltage", cav.Voltage) for i, cav in cavities])
-            frequencies = numpy.array([turn_values(i, "Frequency", cav.Frequency) for i, cav in cavities])
-            phases = numpy.array([_cavity_phase(cav, betas, frequency, turn_values(i, "PhaseLag", _phase_lag(cav)),
-                                                elapsed_cycles(frequency, numpy.round(frequency[0] * revolution_times[0])))
-                                  for (i, cav), frequency in zip(cavities, frequencies)])
-            ibs = lattice[ibs_indices[0]]
-            energy_gain = (ibs._ref_energy_loss * (energies / ibs._ref_energy) ** 4
-                           + numpy.diff(energies, prepend=energies[0]))
-            rf_slope = _rf_voltage_slope(charge * voltages, frequencies, phases, energy_gain,
-                                         numpy.sign(ibs._ref_rf_slope))
-            for elem_index in ibs_indices:
-                values[elem_index, "_rf_slope", 0] = rf_slope
-
-    element_ramps = []
-    for elem_index in {elem_index for elem_index, _, _ in values}:
-        element = lattice[elem_index]
+    originals.update((elem_index, lattice[elem_index]) for elem_index, _, _ in values)
+    for elem_index, element in originals.items():
         lattice[elem_index] = element.copy() if isinstance(element, Collective) else element.deepcopy()
-    for elem_index in ibs_indices if ("energy" in ramps or rf_ramped) else []:
-        element = lattice[elem_index]
-        if hasattr(element, "_ramp_optics"):
-            element._optics = element._ramp_optics
-            element._local_kicks = element._ramp_local_kicks
-            element._local_modes = element._ramp_local_modes
-    for (elem_index, attribute, item), ramp in values.items():
-        element = lattice[elem_index]
-        reset = False
-        if element.PassMethod == "BeamLoadingCavityPass" and attribute in _BEAM_LOADING_RAMPS:
-            if attribute == "Voltage":
-                ramp = ramp / element.Voltage
-            attribute, item = _BEAM_LOADING_RAMPS[attribute], 0
-            setattr(element, attribute, numpy.zeros(1))
-        elif attribute == "_rf_slope":
-            setattr(element, attribute, numpy.zeros(1))
-        elif isinstance(element, Collective):
-            raise AtError(f"{attribute} of the collective element {element.FamName} cannot be ramped")
-        else:
-            reset = True
-            if item >= 0:
-                array = getattr(element, attribute)
-                if not (isinstance(array, numpy.ndarray) and array.ndim == 1 and array.dtype == float
-                        and 0 <= item < array.size):
-                    raise AtError(f"{attribute}[{item}] of {element.FamName} cannot be ramped")
-        element_ramps.append((elem_index, attribute, item, numpy.ascontiguousarray(ramp, dtype=float), reset))
-    kwargs["element_ramps"] = element_ramps
-    return lattice
+    for elem_index, attribute, item in values:
+        if item >= 0:
+            array = numpy.array(getattr(lattice[elem_index], attribute), dtype=float)
+            if array.ndim != 1 or item >= array.size:
+                raise AtError(f"{attribute}[{item}] of {lattice[elem_index].FamName} cannot be ramped")
+            setattr(lattice[elem_index], attribute, array)
+    kwargs["element_ramps"] = [(*key, ramp) for key, ramp in values.items()]
+
+
+@contextmanager
+def ramped_lattice(lattice: list[Element], kwargs):
+    """Replace the ramped elements of the lattice by copies during tracking."""
+    ramps = kwargs.pop("ramps", None)
+    originals = {}
+    try:
+        if ramps is not None:
+            _set_ramps(lattice, ramps, kwargs, originals)
+        yield
+    finally:
+        for elem_index, element in originals.items():
+            lattice[elem_index] = element
 
 
 def initialize_lpass(lattice: Iterable[Element], nturns: int,
@@ -241,9 +174,6 @@ def initialize_lpass(lattice: Iterable[Element], nturns: int,
     fillpattern = getattr(lattice, 'fillpattern', numpy.zeros(harmonic_number)) 
     kwargs.update(bunch_currents=bcurrents, bunch_spos=bspos,
                   harmonic_number=harmonic_number, fillpattern=fillpattern)
-    ramps = kwargs.pop('ramps', None)
-    if ramps is not None:
-        lattice = _set_ramps(lattice, ramps, kwargs)
     no_bm = _set_beam_monitors(lattice, nbunch, nturns)
     kwargs['keep_lattice'] = kwargs.get('keep_lattice', False) and no_bm
     pool_size = kwargs.pop('pool_size', None)
