@@ -94,7 +94,9 @@ are converting according to a ``match_model`` keyword:
   default value. This way, the default behaviour in AT is turned into the
   default behaviour in Xsuite,
 - ``match_model`` is True (the default): a model matching at best the AT model is
-  selected, the integrator is set to ``yoshida4``.
+  selected, the integrator is set to ``yoshida-4`` or ``yoshida-6`` according to
+  the AT PassMethod. Automatic AT kick counts are resolved explicitly, since
+  Xsuite automatic slicing can use a different number of kicks.
 
 This is summarised in this table:
 

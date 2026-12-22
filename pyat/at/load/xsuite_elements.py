@@ -71,7 +71,7 @@ class XsElement(dict, _XsFactory):
 
     def _set_xs_integrator(self, atelem) -> None:
         """Set the integrator for the Xsuite element."""
-        if (integrator := self.get("_at_integrator", None)) is not None:
+        if (integrator := self._at_integrator) is not None:
             self["integrator"] = integrator
 
     def _set_xs_transforms(self, atelem) -> None:
@@ -371,6 +371,15 @@ class Multipole(XsElement):
         "num_multipole_kicks": "NumIntKicks",
     }
     _allow_rot_shift = True
+
+    def _set_xs_integrator(self, atelem) -> None:
+        super()._set_xs_integrator(atelem)
+        fourth_order = "4" in atelem.PassMethod
+        if fourth_order:
+            self["integrator"] = "yoshida-4"
+        if self.get("num_multipole_kicks") == 0:
+            # Match default_nb_kicks() in atintegrators/magnet_template.h.
+            self["num_multipole_kicks"] = 30 if fourth_order else 42
 
     def _set_at_poly(self) -> dict[str, Any]:
         """Generate the AT field expansion."""
