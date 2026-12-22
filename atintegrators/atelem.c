@@ -249,11 +249,13 @@ static void atError(const char *format, ...)
 
 static void atPrintf(const char *format, ...)
 {
+    char buffer[1000];
     AT_ALLOW_C_API_DEF
     va_list args;
     va_start(args, format);
     AT_ALLOW_C_API
-    PySys_FormatStdout(format, args);
+    vsnprintf(buffer, sizeof(buffer), format, args);
+    PySys_WriteStdout(buffer);
     AT_DISABLE_C_API
     va_end(args);
 }
@@ -271,10 +273,13 @@ static double atEnergy(double ringenergy, double elemenergy)
     }       
 }
 
-static NUMPY_IMPORT_ARRAY_TYPE init_numpy(void)
+static int init_numpy(void)
 {
-    import_array();
-    return NUMPY_IMPORT_ARRAY_RETVAL;
+    #ifndef NO_IMPORT_ARRAY
+    return PyArray_ImportNumPyAPI();
+    #else
+    return 0;
+    #endif /* NO_IMPORT_ARRAY */
 }
 
 static long atGetLong(const PyObject *element, const char *name)
