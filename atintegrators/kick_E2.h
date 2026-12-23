@@ -67,7 +67,6 @@ static ForceInline void kick(double *r6, const double *A, const double *B, int m
     double ReSumTemp;
     double x = r6[0];
     double y = r6[2];
-    double dp_0 = r6[4]; /* save a copy of the initial value of dp/p */
 
     double K1 = (max_order >= 1) ? B[1] : 0.0;
     double K2 = (max_order >= 2) ? B[2] : 0.0;
@@ -83,6 +82,14 @@ static ForceInline void kick(double *r6, const double *A, const double *B, int m
     #endif
 
     #ifdef RADIATION
+    /* see Iselin Part. Accel. 1985  */
+    ImSum += irho*(K1*irho-K2)*y*y*y/6.0;
+    ReSum += -K1*irho*y*y/2.0 + irho*(K1*irho-K2)*x*y*y/2.0;
+
+    double half_length = 0.5 * L;
+    double transverse_kick_x = ReSum + irho*(irho*x + K1*(x*x-0.5*y*y) + K2*(x*x*x-4.0/3.0*x*y*y));
+    double transverse_kick_y = ImSum + irho*(K1*x*y + 4.0/3.0*K2*x*x*y + (irho/6.0*K1-K2/3.0)*y*y*y);
+
     double dp1 = 1.0 + r6[4];
     double p_norm = 1.0 / dp1;
 
@@ -90,28 +97,30 @@ static ForceInline void kick(double *r6, const double *A, const double *B, int m
     double xpr = r6[1] * p_norm;
     double ypr = r6[3] * p_norm;
 
-    /* see Iselin Part. Accel. 1985  */
-    ImSum += irho*(K1*irho-K2)*y*y*y/6.0;
-    ReSum += -K1*irho*y*y/2.0 + irho*(K1*irho-K2)*x*y*y/2.0;
-
     #ifdef CURVATURE_IN_B0
     double B2P = B2perp(ImSum, ReSum, irho, x, xpr, y ,ypr);
     #else
     double B2P = B2perp(ImSum, ReSum + irho, irho, x, xpr, y ,ypr);
     #endif
-    double factor = L * (1.0 + x*irho + (SQR(xpr) + SQR(ypr)) / 2.0) * (SQR(dp1) + invbetagamma2);
+    double path_length = L * (1.0 + x*irho + (SQR(xpr) + SQR(ypr)) / 2.0);
+    double factor = path_length * (SQR(dp1) + invbetagamma2);
+    double momentum_loss = rad_const * B2P * factor * (1.0 - rad_const * B2P * path_length * dp1);
+
+    r6[1] -= half_length * (transverse_kick_x - irho*r6[4]);
+    r6[3] += half_length * transverse_kick_y;
 
     /* Momentum loss */
-    r6[4] -= rad_const * B2P * factor;
+    double momentum_ratio = 1.0 - momentum_loss * p_norm;
+    r6[4] -= momentum_loss;
+    r6[1] *= momentum_ratio;
+    r6[3] *= momentum_ratio;
 
-    /* Recalculate momenta from angles after losing energy */
-    dp1 = 1.0 + r6[4];
-    r6[1] = xpr * dp1;
-    r6[3] = ypr * dp1;
-    #endif /* RADIATION */
-
+    r6[1] -= half_length * (transverse_kick_x - irho*r6[4]);
+    r6[3] += half_length * transverse_kick_y;
+    #else
     /* Multipole kick */
-    r6[1] -= L * (ReSum - irho*dp_0 + irho*(irho*x + K1*(x*x-0.5*y*y) + K2*(x*x*x-4.0/3.0*x*y*y)));
+    r6[1] -= L * (ReSum - irho*r6[4] + irho*(irho*x + K1*(x*x-0.5*y*y) + K2*(x*x*x-4.0/3.0*x*y*y)));
     r6[3] += L * (ImSum + irho*(K1*x*y + 4.0/3.0*K2*x*x*y + (irho/6.0*K1-K2/3.0)*y*y*y)) ;
+    #endif /* RADIATION */
     r6[5] += L * irho*x; /* pathlength */
 }

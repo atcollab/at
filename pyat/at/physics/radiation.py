@@ -483,6 +483,9 @@ def quantdiffmat(ring: Lattice, orbit: Orbit | None = None) -> np.ndarray:
 def gen_quantdiff_elem(ring: Lattice, orbit: Orbit | None = None) -> QuantumDiffusion:
     """Generates a quantum diffusion element.
 
+    The diffusion matrix refers to the entrance of the ring: the element must
+    be inserted at the beginning (or the end) of *ring*.
+
     Parameters:
         ring:           Lattice description. Radiation must be ON
         orbit:          Avoids looking for initial the closed orbit if it is

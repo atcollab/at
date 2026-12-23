@@ -76,7 +76,6 @@ theta  = --- B  + ----------
     double ReSumTemp;
     double x = r6[0];
     double y = r6[2];
-    double dp_0 = r6[4]; /* save a copy of the initial value of dp/p */
     double B1 = (max_order >= 1) ? B[1] : 0.0;
 
     /* recursively calculate the local transverse magnetic field */
@@ -90,6 +89,10 @@ theta  = --- B  + ----------
     #endif
 
     #ifdef RADIATION
+    double half_length = 0.5 * L;
+    double transverse_kick_x = ReSum + irho*(x*irho + B[0]*x + B1*(x*x-0.5*y*y));
+    double transverse_kick_y = ImSum + irho*B1*x*y;
+
     double dp1 = 1.0 + r6[4];
     double p_norm = 1.0 / dp1;
 
@@ -102,27 +105,34 @@ theta  = --- B  + ----------
     #else
     double B2P = B2perp(ImSum, ReSum + irho, irho, x, xpr, y ,ypr);
     #endif
-    double factor = L * (1.0 + x*irho + (SQR(xpr) + SQR(ypr)) / 2.0) * (SQR(dp1) + invbetagamma2);
+    double path_length = L * (1.0 + x*irho + (SQR(xpr) + SQR(ypr)) / 2.0);
+    double factor = path_length * (SQR(dp1) + invbetagamma2);
+    double momentum_loss = rad_const * B2P * factor * (1.0 - rad_const * B2P * path_length * dp1);
+
+    r6[1] -= half_length * (transverse_kick_x - irho*r6[4]);
+    r6[3] += half_length * transverse_kick_y;
 
     #ifdef DIFFUSION
     /* Propagation of the diffusion matrix */
     if (bdiff) {
-        thinkickM(r6, A, B, max_order, L, irho, bdiff);
+        thinkickM(r6, A, B, max_order, half_length, irho, bdiff);
         thinkickB(r6, ReSum, ImSum, diff_const, B2P, factor, invbetagamma2, bdiff);
+        thinkickM(r6, A, B, max_order, half_length, irho, bdiff);
     }
     #endif /*DIFFUSION*/
 
     /* Momentum loss */
-    r6[4] -= rad_const * B2P * factor;
+    double momentum_ratio = 1.0 - momentum_loss * p_norm;
+    r6[4] -= momentum_loss;
+    r6[1] *= momentum_ratio;
+    r6[3] *= momentum_ratio;
 
-    /* Recalculate momenta from angles after losing energy */
-    dp1 = 1.0 + r6[4];
-    r6[1] = xpr * dp1;
-    r6[3] = ypr * dp1;
-    #endif /* RADIATION */
-
+    r6[1] -= half_length * (transverse_kick_x - irho*r6[4]);
+    r6[3] += half_length * transverse_kick_y;
+    #else
     /* Multipole kick */
-    r6[1] -= L * (ReSum + irho*(x*irho - dp_0 + B[0]*x + B1*(x*x-0.5*y*y)));
+    r6[1] -= L * (ReSum + irho*(x*irho - r6[4] + B[0]*x + B1*(x*x-0.5*y*y)));
     r6[3] += L * (ImSum + irho*B1*x*y);
+    #endif /* RADIATION */
     r6[5] += L * irho*x; /* pathlength */
 }
