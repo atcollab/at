@@ -38,8 +38,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
     }
 
     if (num_particles > 0) {
-        double energy = atEnergy(Param->energy, Param->energy); check_error();
-        double normv = Param->charge*Elem->Voltage/energy;
+        double normv = Param->charge * Elem->Voltage / Param->energy;
         trackRFCavity(r_in,Elem->Length,normv,Elem->Frequency,0.0,
             Elem->TimeLag,Elem->PhaseLag,0,0.0,Param->invbetagamma2,num_particles);
     }

@@ -1,3 +1,8 @@
+#ifndef DEFAULT_PARAMETERS_H
+#define DEFAULT_PARAMETERS_H
+
+#include <math.h>
+#include "atrandom.h"
 #include "attypes.h"
 
 static void default_parameters(struct parameters *param, double default_energy, pcg32_random_t *common_rng, pcg32_random_t *thread_rng)
@@ -16,6 +21,8 @@ static void default_parameters(struct parameters *param, double default_energy, 
     param->rest_energy = 0.0;
     param->mass_ratio = 1.0;
     param->charge = -1.0;
+    param->gamma0 = 0.0;
+    param->beta0 = 1.0;
     param->invbetagamma2 = 0.0;
     param->beam_current = 0.0;
     param->nbunch = 1;
@@ -27,3 +34,16 @@ static void default_parameters(struct parameters *param, double default_energy, 
     param->fillpattern = default_fillpattern;
     param->harmonic_number = 1;
 }
+
+void energy_parameters(struct parameters *param, double energy)
+{
+    double rest_energy = param->rest_energy;
+    double invbetagamma2 = atInvBetaGamma2(energy, rest_energy);
+    param->energy = energy;
+    param->gamma0 = atGamma(energy, energy, rest_energy);
+    param->beta0 = 1.0 / sqrt(1.0 + invbetagamma2);
+    param->invbetagamma2 = invbetagamma2;
+    param->T0 = param->RingLength / param->beta0 / C0;
+}
+
+#endif /* DEFAULT_PARAMETERS_H */

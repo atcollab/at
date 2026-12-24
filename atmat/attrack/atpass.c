@@ -313,7 +313,6 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     if (nrhs >= 10) {
         atProperties(RINGPROPERTIES, &param.energy, &param.rest_energy, &param.charge);
     }
-    param.invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
     param.mass_ratio = atMassRatio(param.rest_energy);
 
 
@@ -403,7 +402,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     }
 
     param.RingLength = lattice_length;
-    param.T0 = param.RingLength*sqrt(1.0 + param.invbetagamma2)/C0;
+    energy_parameters(&param, param.energy);
 
     if (nrhs >= 5) {    /* subtract 1 for C numbering: 0 to num_elements-1 */
         int nref;

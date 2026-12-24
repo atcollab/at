@@ -152,6 +152,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
     struct parameters param;
     double orbit[6];
+    int num_particles = 1;
 
     if (nrhs != 6)  mexErrMsgIdAndTxt("Atpass:ArgNumber", "Needs 6 arguments");
     const mxArray *mxElem = prhs[ELEMENT];
@@ -164,6 +165,8 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         mexErrMsgIdAndTxt("Atpass:MissingPassMethod","Required field 'PassMethod' was not found in the element data structure");
     if (!mxIsChar(mxPassMethod))
         mexErrMsgIdAndTxt("Atpass:WrongPassMethod","'PassMethod' field must be a string");
+    const mxArray *mxLength = mxGetField(mxElem, 0, "Length");
+    double length = (mxLength) ? getdouble(mxLength, 0) : 0.0;
     struct LibraryListElement *LibraryListPtr = pass_method((mxArray *)mxPassMethod, 0);
     track_function integrator = LibraryListPtr->TrackHandle;
     plhs[0] = mxCreateDoubleMatrix(6, 6, mxREAL);
@@ -171,12 +174,11 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 
     default_parameters(&param, 0.0, &common_state, &thread_state);
     param.bdiff = bdiff;
-    param.energy = getdouble(prhs[ENERGY], ENERGY);
     getparticle(prhs[PARTICLE], &param.rest_energy, &param.charge, PARTICLE);
-    param.invbetagamma2 = atInvBetaGamma2(param.energy, param.rest_energy);
     param.mass_ratio = atMassRatio(param.rest_energy);
     param.RingLength = getdouble(prhs[CELL_LENGTH], CELL_LENGTH);
-    param.T0 = param.RingLength * sqrt(1.0 + param.invbetagamma2) / C0;
+    double energy = getdouble(prhs[ENERGY], ENERGY);
+    energy_parameters(&param, energy);
     param.s_coord = getdouble(prhs[S_POS], S_POS);
 
     for (int i = 0; i < 36; i++)
@@ -184,6 +186,8 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     for (int i = 0; i < 6; i++)
         orbit[i] = drin[i];
 
-    struct elem *elemdata = (*integrator)(mxElem, NULL, orbit, 1, &param);
+    atVelocityShift(orbit, num_particles, 0.5*length, param.invbetagamma2);
+    struct elem *elemdata = (*integrator)(mxElem, NULL, orbit, num_particles, &param);
+    atVelocityShift(orbit, num_particles, 0.5*length, param.invbetagamma2);
     mxFree(elemdata);
 }

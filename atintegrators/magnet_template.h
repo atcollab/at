@@ -283,9 +283,8 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->EApertures=EApertures;
         Elem->RApertures=RApertures;
     }
-    if ((num_particles > 0) && (r_in) && (Elem->Length != 0.0)) {
+    if (num_particles > 0) {
         #if defined(RADIATION) || defined(QUANTUM)
-        double gamma0 = atGamma(Param->energy, Param->energy, Param->rest_energy); check_error();
         double charge2 = Param->charge*Param->charge;
         #ifdef DIFFUSION
         double *bdiff = Param->bdiff;
@@ -312,14 +311,14 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
                 Elem->H2,
 #endif /* E2_DIPOLE */
 #if defined(RADIATION)
-                gamma0,
+                Param->gamma0,
                 Param->invbetagamma2,
                 Param->mass_ratio,
                 charge2,
                 bdiff,
 #endif /* RADIATION */
 #if defined(QUANTUM)
-                gamma0,
+                Param->gamma0,
                 Param->invbetagamma2,
                 Param->mass_ratio,
                 charge2,

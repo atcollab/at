@@ -273,14 +273,6 @@ static void lattice_parameters(at_state *module_data, lat_state *lattice_data, P
     GET_ATTRIBUTE(&param->harmonic_number, PyLong_AsLong, lattice, "harmonic_number");
 }
 
-void energy_parameters(struct parameters *param, double energy)
-{
-    double invbetagamma2 = atInvBetaGamma2(energy, param->rest_energy);
-    param->energy = energy;
-    param->invbetagamma2 = invbetagamma2;
-    param->T0 = param->RingLength * sqrt(1.0 + param->invbetagamma2) / C0;
-}
-
 static void *free_lattice(lat_state *lattice_data)
 {
     struct elem **elem_data = lattice_data->elemdata_list;

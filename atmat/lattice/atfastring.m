@@ -31,6 +31,7 @@ function [newring,newringrad] = atfastring(ring0,varargin)
 
 [~,ring0] = check_6d(ring0, false, 'strict', 0);
 
+[energy, particle, nper] = atGetRingProperties(ring0, "Energy", "Particle", "Periodicity");
 I_cav = findcells(ring0,'Frequency');
 ring_temp = ring0;
 for i = 1:length(I_cav)
@@ -56,7 +57,6 @@ ibeg=[1 iend(1:end-1)];
 
 xm=0.001;
 zm=0.0005;
-[~,nper]=atenergy(ring0);
 [lindata,tunes,xsi]=atlinopt(ring0,0); %#ok<ASGLU>
 gamma=(1+lindata.alpha.*lindata.alpha)./lindata.beta;
 
@@ -73,8 +73,11 @@ r1=detuning(ring,gamma,xm,zm,orbit4(:,1))/nper;
 orbit6=num2cell(findorbit6(ringrad,markers),1);
 
 counter=0;
+wstate=warning;                               % Save the warning state
+warning('Off','AT:WrongNumberOfCells');  % Disable warning
 [rv,rvrad]=cellfun(@rebuild,ringv,orbit4(1:2:end),orbit6(1:2:end),...
     orbit4(2:2:end),orbit6(2:2:end),'UniformOutput',false);
+warning(wstate);                              % Restore the warning state
 nonlin_elem=atbaselem('NonLinear','DeltaQPass',...
     'Beta',lindata.beta,...
     'Alpha',lindata.alpha,...
@@ -87,15 +90,15 @@ nonlin_elemrad=atbaselem('NonLinear','DeltaQPass',...
     'ChromX',[xsi(1)],'ChromY',[xsi(2)],'Chrom_MaxOrder',1,...
     'Detuning',r1([1 2 4]),...
     'T1',-orbit6{end},'T2',orbit6{end});
-newring=cat(1,rv{:},nonlin_elem);
-newringrad=cat(1,rvrad{:},nonlin_elemrad);
+newring=atSetRingProperties(cat(1,rv{:},nonlin_elem), "Energy", energy, "Particle", particle);
+newringrad=atSetRingProperties(cat(1,rvrad{:},nonlin_elemrad), "Energy", energy, "Particle", particle);
 
     function rg=rearrange(i1,i2)
         slice=ring0(i1:i2-1);
         cav=atgetcells(slice,'Frequency');
         rp=atgetcells(slice,'Class','RingParam');
         mask = rp | cav;
-        rg=[slice(rp);slice(cav);atmarker('xbeg');slice(~mask);atmarker('xend')];
+        rg=[slice(cav);atmarker('xbeg');slice(~mask);atmarker('xend')];
     end
     function [rg,rgrad]=rebuild(slice,o4b,o6b,o4e,o6e)
         counter=counter+1;
@@ -109,13 +112,15 @@ newringrad=cat(1,rvrad{:},nonlin_elemrad);
         s=diff(findspos(slice,[1 length(slice)+1]));
         I2=sum(abs(theta.*theta./lendp));
         
-        m66norad=symplectify(findm66(slice(i1:end),[],o4b,'is_6d',false));
+        slc = atSetRingProperties(slice(i1:end), "Energy", energy, "Particle", particle);
+        m66norad=symplectify(findm66(slc,[],o4b,'is_6d',false));
         lin_elem=atM66(['Linear_' cc],m66norad,'T1',-o4b,'T2',o4e,'Length',s,'I2',I2);
         rg=[slice(1:i1-1);lin_elem];
         
         [slicerad,radindex]=atenable_6d(slice);
         diff_elem=atQuantDiff(['Diffusion_' cc],quantumDiff(slicerad,radindex,o6b));
-        m66rad=findm66(slicerad(i1:end),[],o6b,'is_6d',false);
+        slc = atSetRingProperties(slicerad(i1:end), "Energy", energy, "Particle", particle);
+        m66rad=findm66(slc,[],o6b,'is_6d',false);
         lin_elemrad=atM66(['Linear_' cc],m66rad,'T1',-o6b,'T2',o6e,'Length',s,'I2',I2);
         rgrad=[slicerad(1:i1-1);lin_elemrad;diff_elem];
     end

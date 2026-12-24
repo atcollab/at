@@ -53,9 +53,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->PhaseLag=PhaseLag;
     }
     if (num_particles > 0) {
-        double energy = atEnergy(Param->energy, Param->energy); check_error();
-        double normv = Param->charge*Elem->Voltage/energy;
-
+        double normv = Param->charge * Elem->Voltage / Param->energy;
         RFCavityPass(r_in, Elem->Length, normv, Elem->Frequency, Elem->HarmNumber, Elem->TimeLag,
                  Elem->PhaseLag, Param->nturn, Param->T0, Param->invbetagamma2, num_particles);
     }

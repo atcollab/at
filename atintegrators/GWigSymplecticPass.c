@@ -156,8 +156,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->T2=T2;
     }
 if (num_particles > 0) {
-        double gamma0 = atGamma(Param->energy, Param->energy, Param->rest_energy);
-        GWigSymplecticPass(r_in, gamma0, atMassRatio(Param->rest_energy), Param->charge, Elem->Length, Elem->Lw, Elem->Bmax,
+        GWigSymplecticPass(r_in, Param->gamma0, Param->mass_ratio, Param->charge, Elem->Length, Elem->Lw, Elem->Bmax,
             Elem->Nstep, Elem->Nmeth, Elem->NHharm, Elem->NVharm,
             Elem->By, Elem->Bx, Elem->T1, Elem->T2, Elem->R1, Elem->R2,
             num_particles);
@@ -214,7 +213,8 @@ void mexFunction(       int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs
         r_in = mxGetDoubles(plhs[0]);
 
         double gamma0 = atGamma(energy, energy, rest_energy);
-        GWigSymplecticPass(r_in, gamma0, atMassRatio(rest_energy), charge, Ltot, Lw, Bmax, Nstep, Nmeth, NHharm,
+        double mass_ratio = atMassRatio(rest_energy);
+        GWigSymplecticPass(r_in, gamma0, mass_ratio, charge, Ltot, Lw, Bmax, Nstep, Nmeth, NHharm,
             NVharm, By, Bx, T1, T2, R1, R2, num_particles);
     }
     else if (nrhs == 0) {

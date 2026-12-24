@@ -483,12 +483,10 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         atError("Beam loading module not implemented in Windows."); check_error();
         #endif
 
-        double energy = atEnergy(Param->energy, Param->energy); check_error();
-        double beta = 1.0/sqrt(1.0 + Param->invbetagamma2);
         BeamLoadingCavityPass(r_in,num_particles,Param->nbunch,Param->bunch_spos,
             Param->bunch_currents, Param->fillpattern, Param->RingLength,
-            Param->nturn, energy, Param->invbetagamma2, Param->charge, Param->harmonic_number, Param->nturn,
-            beta, Elem);
+            Param->nturn, Param->energy, Param->invbetagamma2, Param->charge, Param->harmonic_number, Param->nturn,
+            Param->beta0, Elem);
     }
     return Elem;
 }

@@ -253,9 +253,9 @@ static void atPrintf(const char *format, ...)
     AT_ALLOW_C_API_DEF
     va_list args;
     va_start(args, format);
-    AT_ALLOW_C_API
     vsnprintf(buffer, sizeof(buffer), format, args);
-    PySys_WriteStdout(buffer);
+    AT_ALLOW_C_API
+    PySys_WriteStdout("%s", buffer);
     AT_DISABLE_C_API
     va_end(args);
 }

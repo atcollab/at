@@ -20,6 +20,8 @@ struct parameters
   double rest_energy;
   double mass_ratio;
   double charge;
+  double gamma0;
+  double beta0;
   double invbetagamma2;
   double beam_current;
   int nbunch;

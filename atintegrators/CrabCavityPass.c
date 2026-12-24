@@ -119,7 +119,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         double PhaseLag=Elem->PhaseLag;
         double SigPhi=Elem->SigPhi;
         double SigVV=Elem->SigVV;
-        double energy = atEnergy(Param->energy, Param->energy); check_error();
+        double energy = Param->energy;
         double nvx = -Param->charge*Elem->Vx/energy;
         double nvy = -Param->charge*Elem->Vy/energy;
 
