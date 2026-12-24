@@ -64,6 +64,7 @@ typedef int*(*pass_function)(mxArray*, int*, double*, int, int);
 typedef struct elem*(*track_function)(mxArray*, struct elem*, double*, int, struct parameters*);
 
 static int num_elements = 0;
+static double lattice_length = 0;
 static struct elem **elemdata_list = NULL;
 static mxArray **element_list = NULL;
 static double *elemlength_list = NULL;
@@ -255,7 +256,6 @@ static mxDouble *passhook(mxArray *mxPassArg[], mxArray *mxElem, mxArray *func)
 */
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
-    static double lattice_length = 0.0;
     static int last_turn = 0;
     static int valid = 0;
     
