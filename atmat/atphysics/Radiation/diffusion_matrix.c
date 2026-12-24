@@ -5,8 +5,10 @@
 #include <limits.h>
 #include <math.h>
 #include <mex.h>
-#include "attypes.h"
+#include "atelem.c"
 #include "atrandom.c"
+#include "default_parameters.h"
+#include "atvelocity.h"
 
 /* Get ready for R2018a C matrix API */
 #ifndef mxGetDoubles
@@ -32,8 +34,6 @@ typedef double mwDouble;
 #define GETTRACKFCN(libfilename) dlsym((libfilename),"trackFunction")
 
 #endif
-
-#define C0  	2.99792458e8
 
 typedef int*(*pass_function)(mxArray*, int*, double*, int, int);
 typedef struct elem*(*track_function)(const mxArray*, struct elem*, double*, int, struct parameters*);
@@ -152,6 +152,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
     struct parameters param;
     double orbit[6];
+    int num_particles = 1;
 
     if (nrhs != 6)  mexErrMsgIdAndTxt("Atpass:ArgNumber", "Needs 6 arguments");
     const mxArray *mxElem = prhs[ELEMENT];
@@ -164,31 +165,20 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         mexErrMsgIdAndTxt("Atpass:MissingPassMethod","Required field 'PassMethod' was not found in the element data structure");
     if (!mxIsChar(mxPassMethod))
         mexErrMsgIdAndTxt("Atpass:WrongPassMethod","'PassMethod' field must be a string");
+    const mxArray *mxLength = mxGetField(mxElem, 0, "Length");
+    double length = (mxLength) ? getdouble(mxLength, 0) : 0.0;
     struct LibraryListElement *LibraryListPtr = pass_method((mxArray *)mxPassMethod, 0);
     track_function integrator = LibraryListPtr->TrackHandle;
     plhs[0] = mxCreateDoubleMatrix(6, 6, mxREAL);
     double *bdiff = mxGetDoubles(plhs[0]);
 
-    param.common_rng = &common_state;
-    param.thread_rng = &thread_state;
-    param.energy = getdouble(prhs[ENERGY], ENERGY);
-    param.rest_energy = 0.0;
-    param.charge = -1.0;
-    param.nbunch = 3;
-    param.num_turns = 0;
+    default_parameters(&param, 0.0, &common_state, &thread_state);
     param.bdiff = bdiff;
-    param.nturn = 0;
     getparticle(prhs[PARTICLE], &param.rest_energy, &param.charge, PARTICLE);
+    param.mass_ratio = atMassRatio(param.rest_energy);
     param.RingLength = getdouble(prhs[CELL_LENGTH], CELL_LENGTH);
-    if (param.rest_energy == 0.0) {
-        param.T0 = param.RingLength/C0;
-    }
-    else {
-        double gamma0 = param.energy/param.rest_energy;
-        double betagamma0 = sqrt(gamma0*gamma0 - 1.0);
-        double beta0 = betagamma0/gamma0;
-        param.T0 = param.RingLength/beta0/C0;
-    }
+    double energy = getdouble(prhs[ENERGY], ENERGY);
+    energy_parameters(&param, energy);
     param.s_coord = getdouble(prhs[S_POS], S_POS);
 
     for (int i = 0; i < 36; i++)
@@ -196,6 +186,8 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     for (int i = 0; i < 6; i++)
         orbit[i] = drin[i];
 
-    struct elem *elemdata = (*integrator)(mxElem, NULL, orbit, 1, &param);
+    atVelocityShift(orbit, num_particles, 0.5*length, param.invbetagamma2);
+    struct elem *elemdata = (*integrator)(mxElem, NULL, orbit, num_particles, &param);
+    atVelocityShift(orbit, num_particles, 0.5*length, param.invbetagamma2);
     mxFree(elemdata);
 }

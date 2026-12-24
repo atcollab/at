@@ -60,7 +60,7 @@ Batbeg=[zr;cellfun(@cumulb,ring,orbit,'UniformOutput',false)];
         end
         % Calculate 6-by-6 linear transfer matrix in each element
         % near the equilibrium orbit
-        m=findelemm66(elem,passm,orbit,'Energy',energy);
+        m=findelemm66(elem,passm,orbit,'Energy',energy,'Particle',particle);
         % Cumulative diffusion matrix of the entire ring
         BCUM = m*BCUM*m' + bdiff;
         btx=BCUM;

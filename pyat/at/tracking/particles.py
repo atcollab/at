@@ -18,7 +18,7 @@ _jmatswap = block_diag(_j2, _j2, _j2.T)
 
 
 # noinspection PyPep8Naming
-def sigma_matrix(ring: Lattice = None, **kwargs):
+def sigma_matrix(ring: Lattice | None = None, **kwargs):
     r"""
     Calculate the correlation matrix :math:`\Sigma` to be used for particle
     generation.
@@ -119,9 +119,6 @@ def sigma_matrix(ring: Lattice = None, **kwargs):
             sigm += ems * rmat[2, :, :]
         return sigm
 
-    if ring is not None:
-        kwargs["ring"] = ring
-
     if "beam" in kwargs:
         message = "'beam' is provided"
         beam = kwargs.pop("beam")
@@ -149,8 +146,7 @@ def sigma_matrix(ring: Lattice = None, **kwargs):
             Rm = r_expand(Rin, r56)
         sigmat = sigma_from_rmat(Rm, None, em56)
 
-    elif "ring" in kwargs:
-        ring = kwargs.pop("ring")
+    elif ring is not None:
         message = "'ring' is provided"
         em56, r56 = r_s()
         el0, _, _ = ring.linopt6(orbit=kwargs.pop("orbit", None))
@@ -180,7 +176,7 @@ def sigma_matrix(ring: Lattice = None, **kwargs):
     return sigmat
 
 
-def beam(nparts: int, sigma, orbit: Orbit = None):
+def beam(nparts: int, sigma, orbit: Orbit | None = None):
     r"""
     Generates an array of random particles according to the given
     :math:`\Sigma`-matrix.
@@ -209,24 +205,26 @@ def beam(nparts: int, sigma, orbit: Orbit = None):
         lmat = cholesky(sigma)
     except LinAlgError:
         lmat = np.zeros((6, 6))
+        sel = list(range(4))
+        idx = np.ix_(sel, sel)
         try:
             # Try x-y 4x4 matrix
-            sel = range(4)
-            idx = np.ix_(sel, sel)
             lmat[idx] = cholesky(sigma[idx])
-            lmat[4:, 4:] = _get_single_plane(slice(4, 6))
         except LinAlgError:
+            sel = [0, 1, 4, 5]
+            idx = np.ix_(sel, sel)
             try:
                 # Try x-delta 4x4 matrix
-                sel = [0, 1, 4, 5]
-                idx = np.ix_(sel, sel)
                 lmat[idx] = cholesky(sigma[idx])
-                lmat[2:4, 2:4] = _get_single_plane(slice(2, 4))
             except LinAlgError:
                 # Uncoupled
                 lmat[:2, :2] = _get_single_plane(slice(2))
                 lmat[2:4, 2:4] = _get_single_plane(slice(2, 4))
                 lmat[4:, 4:] = _get_single_plane(slice(4, 6))
+            else:
+                lmat[2:4, 2:4] = _get_single_plane(slice(2, 4))
+        else:
+            lmat[4:, 4:] = _get_single_plane(slice(4, 6))
 
     particle_dist = np.asfortranarray(lmat @ v)
 

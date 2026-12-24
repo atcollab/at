@@ -177,11 +177,13 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->endturn = endturn;
         Elem->nslice = nslice;
         Elem->z_cuts = z_cuts;
-    }   
-    SliceMomentsPass(r_in, Param->nbunch, Param->bunch_currents,
+    }
+    if (num_particles > 0) {
+        SliceMomentsPass(r_in, Param->nbunch, Param->bunch_currents,
                      Param->beam_current, Param->bunch_spos, Param->fillpattern,
                      Param->harmonic_number, Param->RingLength, num_particles, Elem);
-    Elem->turn++;
+        Elem->turn++;
+    }
     return Elem;
 }
 

@@ -141,7 +141,7 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         EApertures=atGetOptionalDoubleArray(ElemData,"EApertures"); check_error();
         RApertures=atGetOptionalDoubleArray(ElemData,"RApertures"); check_error();
         norm_energy=1.0e9*atGetOptionalDouble(ElemData,"Normalization_energy",0.0); check_error();
-        energy=atEnergy(Param->energy, 0.0); check_error();
+        energy=Param->energy;
         brho_ratio = (norm_energy == 0.0) ? 1.0 :
             fabs(Param->charge)*norm_energy/sqrt((energy - Param->rest_energy)*(energy + Param->rest_energy));
         Elem = (struct elem*)atMalloc(sizeof(struct elem));

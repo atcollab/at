@@ -20,7 +20,7 @@ function U0 = atgetU0(ring,varargin)
 %
 % See also RINGPARA ATSETCAVITY ATENERGY
 
-[energy, nper]=atGetRingProperties(ring,'Energy','Periodicity');
+[energy, nper, particle]=atGetRingProperties(ring,'Energy','Periodicity','Particle');
 [nper,varargs]=getoption(varargin,'periods',nper);
 [method, varargs]=getoption(varargs,'method','integral'); %#ok<ASGLU>
 if strcmpi(method, 'integral')
@@ -80,7 +80,7 @@ end
         U0=-sumd*energy;
 
         function delta = comp(elem)
-            rout=elempass(elem,zeros(6,1),'Energy',energy);
+            rout=elempass(elem,zeros(6,1),'Energy',energy,'Particle',particle);
             delta=rout(5);
         end
     end

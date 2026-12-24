@@ -11,20 +11,36 @@ __all__ = [
     "lattice_track",
 ]
 
+import sys
 import multiprocessing
+import concurrent.futures
 from collections.abc import Iterable
+
+if sys.version_info >= (3, 13):
+    from types import CapsuleType
+else:
+    CapsuleType = object
+from typing import Any
 from functools import partial
+from itertools import count
 from warnings import warn
 from enum import Enum
 
-import numpy
+import numpy as np
 
-from .atpass import atpass as _atpass, elempass as _elempass, reset_rng
+from .catpass import (
+    store_line,
+    set_turn_number,
+    get_turn_number,
+    line_pass,
+    elem_pass as _elempass,
+    reset_rng,
+)
 from .utils import fortran_align, has_collective, format_results
-from .utils import initialize_lpass, disable_varelem, variable_refs
+from .utils import initialize_lpass, disable_varelem
 from ..lattice import AtError, AtWarning, DConstant, random
 from ..lattice import Lattice, Element, Refpts, End
-from ..lattice import get_uint32_index
+from ..lattice import get_uint32_index, set_value_refpts
 from ..cconfig import iscuda
 from ..cconfig import isopencl
 
@@ -36,60 +52,121 @@ class MPMode(Enum):
 
     CPU = 1  #: CPU multiprocessing
     GPU = 2  #: GPU multiprocessing
+    THREAD = 3  #: Threading multiprocessing
 
 
 # Possible values for the use_mp flag, converts to use_mp,use_gpu bool pair
 _mp_table = {
-    False: (False, False),
-    True: (True, False),
-    MPMode.CPU: (True, False),
-    MPMode.GPU: (False, True),
+    False: (False, False, False),
+    True: (True, False, False),
+    MPMode.CPU: (True, False, False),
+    MPMode.GPU: (False, True, False),
+    MPMode.THREAD: (True, False, True),
 }
 
 if iscuda() or isopencl():
     from .gpu import gpupass as _gpupass
     from .gpu import gpuinfo as _gpuinfo
 
-_imax = numpy.iinfo(int).max
-_globring: list[Element] | None = None
+_imax = np.iinfo(int).max
+_globdata = None
 
 
-def _atpass_fork(seed, rank, rin, **kwargs):
-    """Single forked job."""
-    reset_rng(rank=rank, seed=seed)
-    result = _atpass(_globring, rin, **kwargs)
-    return rin, result
-
-
-def _atpass_spawn(ring, seed, rank, rin, **kwargs):
-    """Single spawned job."""
-    reset_rng(rank=rank, seed=seed)
-    result = _atpass(ring, rin, **kwargs)
-    return rin, result
-
-
-def _pass(ring, r_in, pool_size, start_method, seed, **kwargs):
-    ctx = multiprocessing.get_context(start_method)
-    # Split input in as many slices as processes
-    args = enumerate(numpy.array_split(r_in, pool_size, axis=1))
-    # Generate a new starting point for C RNGs
-    global _globring
-    _globring = ring
-    if ctx.get_start_method() == "fork":
-        passfunc = partial(_atpass_fork, seed, **kwargs)
+def _store_lattice(lattice: list[Element], keep_lattice: bool) -> CapsuleType:
+    try:
+        ldata = lattice._cdata
+    except AttributeError:
+        ldata = store_line(
+            lattice,
+        )
     else:
-        passfunc = partial(_atpass_spawn, ring, seed, **kwargs)
+        if ldata is None or (not keep_lattice):
+            ldata = lattice._cdata = store_line(lattice)
+    return ldata
+
+
+def _atpass(
+    lattice: list[Element],
+    r_in: np.ndarray,
+    nturns: int = 1,
+    keep_lattice: bool = False,
+    **kwargs,
+):
+    ldata = _store_lattice(lattice, keep_lattice)
+    result = line_pass(ldata, r_in, nturns, **kwargs)
+    set_turn_number(ldata, nturns)
+    return result
+
+
+def _atpass_fork(rank: int, rin: np.ndarray, **kwargs):
+    """Single forked job."""
+    result = line_pass(_globdata, rin, rank=rank, **kwargs)
+    return rin, result
+
+
+def _atpass_spawn(
+    ring: list[Element], turn_number: int, rank: int, rin: np.ndarray, **kwargs
+):
+    """Single spawned job."""
+    ldata = _store_lattice(ring, False)
+    set_turn_number(ldata, turn_number)
+    result = line_pass(ldata, rin, rank=rank, **kwargs)
+    return rin, result
+
+
+def _atpass_thread(cdata: CapsuleType, rank: int, rin: np.ndarray, **kwargs):
+    """Single threaded job."""
+    result = line_pass(cdata, rin, rank=rank, **kwargs)
+    return rin, result
+
+
+def _pass_mp(
+    ring: list[Element],
+    r_in: np.ndarray,
+    args: list,
+    nturns: int = 1,
+    start_method: str | None = None,
+    keep_lattice: bool = False,
+    **kwargs,
+):
+    if start_method is None:
+        start_method = DConstant.patpass_startmethod
+    ldata = _store_lattice(ring, keep_lattice)
+    ctx = multiprocessing.get_context(start_method)
+    global _globdata
+    _globdata = ldata
+    if ctx.get_start_method() == "fork":
+        passfunc = partial(_atpass_fork, nturns=nturns, **kwargs)
+    else:
+        turn_number = get_turn_number(ldata) if keep_lattice else 0
+        passfunc = partial(_atpass_spawn, ring, turn_number, nturns=nturns, **kwargs)
     # Start the parallel jobs
-    with ctx.Pool(pool_size) as pool:
-        results = pool.starmap(passfunc, args)
-    _globring = None
-    # Gather the results
-    losses = kwargs.pop("losses", False)
-    return format_results(results, r_in, losses)
+    with concurrent.futures.ProcessPoolExecutor(mp_context=ctx) as executor:
+        results = executor.map(passfunc, count(), args)
+    _globdata = None
+    set_turn_number(ldata, nturns)
+    return results
+
+
+def _pass_mt(
+    lattice: list[Element],
+    r_in: np.ndarray,
+    args: list,
+    nturns: int = 1,
+    keep_lattice: bool = False,
+    **kwargs,
+):
+    ldata = _store_lattice(lattice, keep_lattice)
+    passfunc = partial(_atpass_thread, ldata, nturns=nturns, **kwargs)
+    # Start the parallel jobs
+    with concurrent.futures.ThreadPoolExecutor() as executor:
+        results = executor.map(passfunc, count(), args)
+    set_turn_number(ldata, nturns)
+    return results
 
 
 @fortran_align
-def _element_pass(element: Element, r_in, **kwargs):
+def _element_pass(element: Element, r_in: np.ndarray, **kwargs):
     seed = kwargs.pop("seed", None)
     if seed is not None:
         reset_rng(seed=seed)
@@ -99,76 +176,92 @@ def _element_pass(element: Element, r_in, **kwargs):
 @fortran_align
 def _lattice_pass(
     lattice: list[Element],
-    r_in,
+    r_in: np.ndarray,
     nturns: int = 1,
     refpts: Refpts = End,
+    *,
+    seed=None,
     no_varelem: bool = True,
-    seed: int | None = None,
     use_gpu: bool = False,
     **kwargs,
 ):
-    kwargs["reuse"] = kwargs.pop("keep_lattice", False)
     if no_varelem:
         lattice = disable_varelem(lattice)
-    elif sum(variable_refs(lattice)) > 0:
-        kwargs["reuse"] = False
+    if seed is None:
+        seed = random.common.integers(0, high=_imax, dtype=int)
     refs = get_uint32_index(lattice, refpts)
-    if seed is not None:
-        reset_rng(seed=seed)
     if use_gpu:
         if not (iscuda() or isopencl()):
             msg = "No GPU support enabled"
             raise AtError(msg)
-        else:
-            if "harmonic_number" in kwargs:
-                # GPU harmonic_number is computed using round( RF/T0 )
-                kwargs.pop("harmonic_number")
-            if "fillpattern" in kwargs:
-                fp = kwargs.pop("fillpattern")
-                if fp is not None and len(fp) > 0:
-                    print("_gpupass(): fillpattern not supported in GPU")
-            return _gpupass(lattice, r_in, nturns, refpts=refs, **kwargs)
+        return _gpupass(
+            lattice,
+            r_in,
+            nturns=nturns,
+            refpts=refs,
+            reuse=kwargs.pop("keep_lattice", False),
+            **kwargs,
+        )
     else:
-        return _atpass(lattice, r_in, nturns, refpts=refs, **kwargs)
+        return _atpass(
+            lattice,
+            r_in,
+            nturns=nturns,
+            refpts=refs,
+            seed=seed,
+            **kwargs,
+        )
 
 
 @fortran_align
 def _plattice_pass(
     lattice: list[Element],
-    r_in,
+    r_in: np.ndarray,
     nturns: int = 1,
     refpts: Refpts = End,
-    seed: int | None = None,
+    *,
+    seed=None,
     pool_size: int | None = None,
     start_method: str | None = None,
+    use_mt: bool = False,
     **kwargs,
 ):
+    if seed is None:
+        seed = random.common.integers(0, high=_imax, dtype=int)
     refpts = get_uint32_index(lattice, refpts)
     any_collective = has_collective(lattice)
-    kwargs["reuse"] = kwargs.pop("keep_lattice", False)
     rshape = r_in.shape
     if len(rshape) >= 2 and rshape[1] > 1 and not any_collective:
-        if seed is None:
-            seed = random.common.integers(0, high=_imax, dtype=int)
         if pool_size is None:
             pool_size = min(
                 len(r_in[0]), multiprocessing.cpu_count(), DConstant.patpass_poolsize
             )
-        if start_method is None:
-            start_method = DConstant.patpass_startmethod
-        return _pass(
-            lattice,
-            r_in,
-            pool_size,
-            start_method,
-            seed=seed,
-            nturns=nturns,
-            refpts=refpts,
-            **kwargs,
-        )
+        # Split input in as many slices as processes
+        args = np.array_split(r_in, pool_size, axis=1)
+        if use_mt:
+            results = _pass_mt(
+                lattice,
+                r_in,
+                args,
+                refpts=refpts,
+                nturns=nturns,
+                seed=seed,
+                **kwargs,
+            )
+        else:
+            results = _pass_mp(
+                lattice,
+                r_in,
+                args,
+                start_method=start_method,
+                refpts=refpts,
+                nturns=nturns,
+                seed=seed,
+                **kwargs,
+            )
+        losses = kwargs.pop("losses", False)
+        return format_results(results, r_in, losses)
     else:
-        if seed is not None:
-            reset_rng(seed=seed)
         if any_collective:
             warn(
                 AtWarning("Collective PassMethod found: use single process"),
@@ -178,15 +271,19 @@ def _plattice_pass(
             warn(
                 AtWarning("no parallel computation for a single particle"), stacklevel=2
             )
-        return _atpass(lattice, r_in, nturns=nturns, refpts=refpts, **kwargs)
+        return _atpass(lattice, r_in, refpts=refpts, nturns=nturns, seed=seed, **kwargs)
 
 
 def lattice_track(
     lattice: Iterable[Element],
-    r_in,
+    r_in: np.ndarray,
     nturns: int = 1,
     refpts: Refpts = End,
+    *,
     in_place: bool = False,
+    use_mp: bool | MPMode = False,
+    pool_size: int | None = None,
+    start_method: str | None = None,
     **kwargs,
 ):
     """
@@ -329,40 +426,45 @@ def lattice_track(
          bunches defined by :code:`ring.fillpattern` using a 6D orbit search.
     """
 
-    use_mp = kwargs.pop("use_mp", False)
-    use_mp, use_gpu = _mp_table[use_mp]
+    use_mp, use_gpu, use_mt = _mp_table[use_mp]
 
     trackdata = {}
-    trackparam = {}
+    trackparam: dict[str, Any] = {}
     part_kw = ["energy", "particle"]
     try:
-        npart = numpy.shape(r_in)[1]
+        npart = np.shape(r_in)[1]
     except IndexError:
         npart = 1
 
-    [trackparam.update((kw, kwargs.get(kw))) for kw in kwargs if kw in part_kw]
-    trackparam.update({"npart": npart})
+    trackparam.update((kw, kwargs.get(kw)) for kw in kwargs if kw in part_kw)
+    trackparam.update(npart=npart)
 
     if not in_place:
         r_in = r_in.copy()
 
     lattice = initialize_lpass(lattice, nturns, kwargs)
     ldtype = [
-        ("islost", numpy.bool_),
-        ("turn", numpy.uint32),
-        ("elem", numpy.uint32),
-        ("coord", numpy.float64, (6,)),
+        ("islost", np.bool_),
+        ("turn", np.uint32),
+        ("elem", np.uint32),
+        ("coord", np.float64, (6,)),
     ]
-    loss_map = numpy.recarray((npart,), ldtype)
+    loss_map = np.recarray((npart,), ldtype)
     lat_kw = ["turn"]
     trackparam.update((kw, kwargs.get(kw)) for kw in kwargs if kw in lat_kw)
     trackparam.update({"refpts": get_uint32_index(lattice, refpts), "nturns": nturns})
 
-    start_method = kwargs.pop("start_method", None)
-    pool_size = kwargs.pop("pool_size", None)
     if use_mp:
-        kwargs.update({"pool_size": pool_size, "start_method": start_method})
-        rout = _plattice_pass(lattice, r_in, nturns=nturns, refpts=refpts, **kwargs)
+        rout = _plattice_pass(
+            lattice,
+            r_in,
+            nturns=nturns,
+            refpts=refpts,
+            use_mt=use_mt,
+            pool_size=pool_size,
+            start_method=start_method,
+            **kwargs,
+        )
     else:
         rout = _lattice_pass(
             lattice,
@@ -386,7 +488,7 @@ def lattice_track(
     return rout, trackparam, trackdata
 
 
-def element_track(element: Element, r_in, in_place: bool = False, **kwargs):
+def element_track(element: Element, r_in: np.ndarray, in_place: bool = False, **kwargs):
     """
     :py:func:`element_track` tracks particles through one element of a
     calling the element-specific tracking function specified in the

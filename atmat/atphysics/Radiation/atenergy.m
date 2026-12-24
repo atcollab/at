@@ -26,7 +26,7 @@ function [energy,nbper,voltage,harmnumber,U0]=atenergy(ring)
 %  See also atGetRingProperties atgetU0 atsetcavity
 
 s=warning;                          % Save the warning state
-warning('Off','AT:NoRingParam');    % Disable warning
+warning('off','AT:NoRingParam');    % Disable warning
 if nargout >= 4
     [energy,nbper,cavpts,harmnumber]=atGetRingProperties(ring,...
         'Energy','Periodicity','cavpts','HarmNumber');
