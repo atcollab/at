@@ -60,15 +60,13 @@ static void getparticle(const mxArray *part, double *rest_energy, double *charge
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
     struct parameters param;
-    double orbit[6];
-    int num_particles = 1;
 
     if (nrhs != 6)  mexErrMsgIdAndTxt("Atpass:ArgNumber", "Needs 6 arguments");
     const mxArray *mxElem = prhs[ELEMENT];
-    const mxArray *OrbitData = prhs[1];
-    if (mxGetM(OrbitData) * mxGetN(OrbitData) != 6)
-        mexErrMsgIdAndTxt("Atpass:WrongParameter", "Argument %n must be a 6 x 1 matrix", RIN);
-    const double *drin = mxGetDoubles(OrbitData);
+    const mxArray *mxRin = prhs[RIN];
+    if (mxGetM(mxRin) != 6)
+      mexErrMsgIdAndTxt("AT:WrongArg", "Second argument must be a 6 x N matrix");
+    int num_particles = mxGetN(mxRin);
     const mxArray *mxPassMethod = mxGetField(mxElem, 0, "PassMethod");
     if (!mxPassMethod)
         mexErrMsgIdAndTxt("Atpass:MissingPassMethod","Required field 'PassMethod' was not found in the element data structure");
@@ -78,9 +76,15 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     double length = (mxLength) ? getdouble(mxLength, 0) : 0.0;
     struct LibraryListElement *LibraryListPtr = pass_method(&LibraryList, (mxArray *)mxPassMethod, 0);
     track_function integrator = LibraryListPtr->TrackHandle;
-    plhs[0] = mxCreateDoubleMatrix(6, 6, mxREAL);
-    double *bdiff = mxGetDoubles(plhs[0]);
-
+    double *bdiff = NULL;
+    plhs[0] = mxDuplicateArray(mxRin);
+    double *r_in = mxGetDoubles(plhs[0]);
+    if (nrhs >= 2) {
+        plhs[1] = mxCreateDoubleMatrix(6, 6, mxREAL);
+        bdiff = mxGetDoubles(plhs[1]);
+        for (int i = 0; i < 36; i++)
+            bdiff[i] = 0.0;
+    }
     default_parameters(&param, 0.0, &common_state, &thread_state);
     param.bdiff = bdiff;
     getparticle(prhs[PARTICLE], &param.rest_energy, &param.charge, PARTICLE);
@@ -90,13 +94,9 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     energy_parameters(&param, energy);
     param.s_coord = getdouble(prhs[S_POS], S_POS);
 
-    for (int i = 0; i < 36; i++)
-        bdiff[i] = 0.0;
-    for (int i = 0; i < 6; i++)
-        orbit[i] = drin[i];
 
-    atVelocityShift(orbit, num_particles, 0.5*length, param.invbetagamma2);
-    struct elem *elemdata = (*integrator)(mxElem, NULL, orbit, num_particles, &param);
-    atVelocityShift(orbit, num_particles, 0.5*length, param.invbetagamma2);
+    atVelocityShift(r_in, num_particles, 0.5*length, param.invbetagamma2);
+    struct elem *elemdata = (*integrator)(mxElem, NULL, r_in, num_particles, &param);
+    atVelocityShift(r_in, num_particles, 0.5*length, param.invbetagamma2);
     mxFree(elemdata);
 }

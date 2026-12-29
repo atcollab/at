@@ -21,7 +21,9 @@
 
 #endif
 
+/* Old-style pass method */
 typedef int*(*pass_function)(mxArray*, int*, double*, int, int);
+/* Pass method */
 typedef struct elem*(*track_function)(const mxArray*, struct elem*, double*, int, struct parameters*);
 
 /* Passmethod descriptor */
