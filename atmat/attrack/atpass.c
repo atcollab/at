@@ -147,16 +147,6 @@ static mxDouble *passhook(mxArray *mxPassArg[], mxArray *mxElem, mxArray *func)
     return tempdoubleptr;
 }
 
-static void lattice_parameters(struct parameters *param, const mxArray *ring_properties)
-{
-    atProperties(ring_properties, &(param->energy), &(param->rest_energy), &(param->charge));
-    const mxArray *harm = mxGetField(ring_properties, 0, "HarmNumber");
-    if (harm) {
-        param->harmonic_number = mxGetScalar(harm);
-    }
-    param->mass_ratio = atMassRatio(param->rest_energy);
-}
-
 /*
 @param[in]      [0] LATTICE
 @param[in,out]  [1] INITCONDITIONS

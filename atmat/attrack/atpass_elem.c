@@ -15,7 +15,6 @@
 #ifndef mxGetDoubles
 #define mxGetDoubles mxGetPr
 #define mxSetDoubles mxSetPr
-typedef double mwDouble;
 #endif
 
 /* state buffers for RNGs */
@@ -24,60 +23,45 @@ static pcg32_random_t thread_state = THREAD_PCG32_INITIALIZER;
 
 static struct LibraryListElement *LibraryList = NULL;
 
-static double getdouble(const mxArray *input, int index)
+static double getdouble(const mxArray *input)
 {
     if (!(mxIsDouble(input) && mxIsScalar(input)))
-        mexErrMsgIdAndTxt("Atpass:WrongParameter","Argument %d must be a scalar double", index);
+        mexErrMsgIdAndTxt("Atpass:WrongParameter","Element length must be a scalar double");
     return mxGetScalar(input);
 }
 
-static double getoptionaldoubleprop(const mxArray *obj, const char *fieldname, double default_value)
-{
-    const mxArray *field=mxGetProperty(obj, 0, fieldname);
-    return (field) ? mxGetScalar(field) : default_value;
-}
-
-static void getparticle(const mxArray *part, double *rest_energy, double *charge, int index)
-{
-    if (mxIsClass(part, "atparticle")) {  /* OK */
-        *rest_energy = getoptionaldoubleprop(part, "rest_energy", 0.0);
-        *charge = getoptionaldoubleprop(part, "charge", -1.0);
-    }
-    else {                              /* particle is not a Particle object */
-        mexErrMsgIdAndTxt("Atpass:WrongParameter","Argument %d must be an 'atparticle' object", index);
-    }
-}
-
 /* Input arguments */
+#define ELEMENT prhs[0]
+#define INITCOORDS prhs[1]
+#define RINGPROPERTIES prhs[2]
 
-#define ELEMENT 0
-#define RIN 1
-#define ENERGY 2
-#define PARTICLE 3
-#define CELL_LENGTH 4
-#define S_POS 5
 
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
-    struct parameters param;
+    struct parameters param_struct;
+    struct parameters *param = &param_struct;
 
-    if (nrhs != 6)  mexErrMsgIdAndTxt("Atpass:ArgNumber", "Needs 6 arguments");
-    const mxArray *mxElem = prhs[ELEMENT];
-    const mxArray *mxRin = prhs[RIN];
-    if (mxGetM(mxRin) != 6)
-      mexErrMsgIdAndTxt("AT:WrongArg", "Second argument must be a 6 x N matrix");
-    int num_particles = mxGetN(mxRin);
-    const mxArray *mxPassMethod = mxGetField(mxElem, 0, "PassMethod");
+    if (nrhs != 3)  mexErrMsgIdAndTxt("Atpass:ArgNumber", "Needs 3 arguments");
+    if (mxGetM(INITCOORDS) != 6)
+        mexErrMsgIdAndTxt("AT:WrongArg", "Second argument must be a 6 x N matrix");
+    int num_particles = mxGetN(INITCOORDS);
+    default_parameters(param, 0.0, &common_state, &thread_state);
+    run_parameters(param, RINGPROPERTIES);
+    energy_parameters(param, param->energy);
+
+    const mxArray *mxPassMethod = mxGetField(ELEMENT, 0, "PassMethod");
     if (!mxPassMethod)
         mexErrMsgIdAndTxt("Atpass:MissingPassMethod","Required field 'PassMethod' was not found in the element data structure");
     if (!mxIsChar(mxPassMethod))
         mexErrMsgIdAndTxt("Atpass:WrongPassMethod","'PassMethod' field must be a string");
-    const mxArray *mxLength = mxGetField(mxElem, 0, "Length");
-    double length = (mxLength) ? getdouble(mxLength, 0) : 0.0;
     struct LibraryListElement *LibraryListPtr = pass_method(&LibraryList, (mxArray *)mxPassMethod, 0);
+
+    const mxArray *mxLength = mxGetField(ELEMENT, 0, "Length");
+    double length = (mxLength) ? getdouble(mxLength) : 0.0;
+
     track_function integrator = LibraryListPtr->TrackHandle;
     double *bdiff = NULL;
-    plhs[0] = mxDuplicateArray(mxRin);
+    plhs[0] = mxDuplicateArray(INITCOORDS);
     double *r_in = mxGetDoubles(plhs[0]);
     if (nrhs >= 2) {
         plhs[1] = mxCreateDoubleMatrix(6, 6, mxREAL);
@@ -85,18 +69,10 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         for (int i = 0; i < 36; i++)
             bdiff[i] = 0.0;
     }
-    default_parameters(&param, 0.0, &common_state, &thread_state);
-    param.bdiff = bdiff;
-    getparticle(prhs[PARTICLE], &param.rest_energy, &param.charge, PARTICLE);
-    param.mass_ratio = atMassRatio(param.rest_energy);
-    param.RingLength = getdouble(prhs[CELL_LENGTH], CELL_LENGTH);
-    double energy = getdouble(prhs[ENERGY], ENERGY);
-    energy_parameters(&param, energy);
-    param.s_coord = getdouble(prhs[S_POS], S_POS);
+    param->bdiff = bdiff;
 
-
-    atVelocityShift(r_in, num_particles, 0.5*length, param.invbetagamma2);
-    struct elem *elemdata = (*integrator)(mxElem, NULL, r_in, num_particles, &param);
-    atVelocityShift(r_in, num_particles, 0.5*length, param.invbetagamma2);
+    atVelocityShift(r_in, num_particles, 0.5*length, param->invbetagamma2);
+    struct elem *elemdata = (*integrator)(ELEMENT, NULL, r_in, num_particles, param);
+    atVelocityShift(r_in, num_particles, 0.5*length, param->invbetagamma2);
     mxFree(elemdata);
 }

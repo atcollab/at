@@ -1,10 +1,12 @@
 #include <string.h>
+#include "attypes.h"
+#include "atelem.c"
 #include "atpass.h"
 
 struct LibraryListElement* SearchLibraryList(struct LibraryListElement *head, const char *method_name)
 {
     /* recusively search the list to check if the library containing method_name is
-     * already loaded. If it is - retutn the pointer to the list element. If not -
+     * already loaded. If it is - return the pointer to the list element. If not -
      * return NULL */
     if (head)
         return (strcmp(head->MethodName, method_name)==0) ? head :
@@ -64,3 +66,18 @@ struct LibraryListElement* pass_method(struct LibraryListElement **LibraryList, 
     }
     return LibraryListPtr;
 }
+
+void run_parameters(struct parameters *param, const mxArray *ring_properties)
+{
+    atProperties(ring_properties, &param->energy, &param->rest_energy, &param->charge);
+    param->mass_ratio = atMassRatio(param->rest_energy);
+}
+
+void lattice_parameters(struct parameters *param, const mxArray *ring_properties)
+{
+    run_parameters(param, ring_properties);
+    const mxArray *harm = mxGetField(ring_properties, 0, "HarmNumber");
+    if (harm) {
+        param->harmonic_number = mxGetScalar(harm);
+    }
+ }

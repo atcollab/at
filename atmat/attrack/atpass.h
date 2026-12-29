@@ -38,4 +38,6 @@ struct LibraryListElement {
 struct LibraryListElement* SearchLibraryList(struct LibraryListElement *head, const char *method_name);
 struct LibraryListElement* pass_method(struct LibraryListElement **LibraryList, mxArray *mxPassMethod, int nelem);
 
+void run_parameters(struct parameters *param, const mxArray *ring_properties);
+void lattice_parameters(struct parameters *param, const mxArray *ring_properties);
 #endif /* ATPASS_H */

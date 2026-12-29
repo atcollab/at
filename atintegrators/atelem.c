@@ -131,7 +131,7 @@ static double atGetOptionalDouble(const mxArray *ElemData, const char *fieldname
     return (field) ? mxGetScalar(field) : default_value;
 }
 
-void atCheckArrayDims(const mxArray *ElemData, char *fieldname, int ndim, int *dims)
+static void atCheckArrayDims(const mxArray *ElemData, char *fieldname, int ndim, int *dims)
 {
     const mwSize *dptr, *dlim;
     int i;
