@@ -56,7 +56,7 @@ Batbeg=[zr;cellfun(@cumulb,ring,orbit,'UniformOutput',false)];
         if ~endsWith(passm, 'RadPass')
             bdiff = zr;
         else
-            bdiff = diffusion_matrix(substitute(elem),orbit,energy,particle,cell_length,0.0);
+            bdiff = atpass_elem(substitute(elem),orbit,energy,particle,cell_length,0.0);
         end
         % Calculate 6-by-6 linear transfer matrix in each element
         % near the equilibrium orbit

@@ -9,6 +9,7 @@
 #include <omp.h>
 #endif /*_OPENMP*/
 #include "atelem.c"
+#include "atpass.h"
 #include "atvelocity.h"
 #include "elempass.h"
 #include "atrandom.c"
@@ -19,24 +20,6 @@
 #define mxGetDoubles mxGetPr
 #define mxSetDoubles mxSetPr
 typedef double mxDouble;
-#endif
-
-#if defined(PCWIN) || defined(PCWIN64)
-#include <windows.h>
-#define LIBRARYHANDLETYPE HINSTANCE
-#define FREELIBFCN(libfilename) FreeLibrary((libfilename))
-#define LOADLIBFCN(libfilename) LoadLibrary((libfilename))
-#define GETPASSFCN(libfilename) GetProcAddress((libfilename),"passFunction")
-#define GETTRACKFCN(libfilename) GetProcAddress((libfilename),"trackFunction")
-
-#else
-#include <dlfcn.h>
-#define LIBRARYHANDLETYPE void*
-#define FREELIBFCN(libfilename) dlclose(libfilename)
-#define LOADLIBFCN(libfilename) dlopen((libfilename),RTLD_LAZY)
-#define GETPASSFCN(libfilename) dlsym((libfilename),"passFunction")
-#define GETTRACKFCN(libfilename) dlsym((libfilename),"trackFunction")
-
 #endif
 
 #define atPrintf(...) mexPrintf(__VA_ARGS__)
@@ -59,10 +42,6 @@ typedef double mxDouble;
 									exceeds this limit it is marked as lost */
 #define C0  	2.99792458e8
 
-
-typedef int*(*pass_function)(mxArray*, int*, double*, int, int);
-typedef struct elem*(*track_function)(mxArray*, struct elem*, double*, int, struct parameters*);
-
 static int num_elements = 0;
 static double lattice_length = 0;
 static struct elem **elemdata_list = NULL;
@@ -76,78 +55,7 @@ static int **field_numbers_ptr = NULL;
 static pcg32_random_t common_state = COMMON_PCG32_INITIALIZER;
 static pcg32_random_t thread_state = THREAD_PCG32_INITIALIZER;
 
-static struct LibraryListElement {
-    const char *MethodName;
-    LIBRARYHANDLETYPE LibraryHandle;
-    pass_function PassHandle;
-    track_function TrackHandle;
-    struct LibraryListElement *Next;
-} *LibraryList = NULL;
-
-
-static struct LibraryListElement* SearchLibraryList(struct LibraryListElement *head, const char *method_name)
-{
-    /* recusively search the list to check if the library containing method_name is
-     * already loaded. If it is - retutn the pointer to the list element. If not -
-     * return NULL */
-    if (head)
-        return (strcmp(head->MethodName, method_name)==0) ? head :
-            SearchLibraryList(head->Next, method_name);
-    else
-        return NULL;
-}
-
-static struct LibraryListElement* pass_method(mxArray *mxPassMethod, int nelem)
-{
-    const char *fn_name = mxArrayToString(mxPassMethod);
-    struct LibraryListElement *LibraryListPtr = SearchLibraryList(LibraryList, fn_name);
-
-    if (!LibraryListPtr) {
-        int tempint;
-        mxArray *mxExist, *mxWhich;
-        const char *LibraryFileName;
-        mexCallMATLAB(1,&mxExist,1,&mxPassMethod,"exist");
-        tempint = (int)mxGetScalar(mxExist);
-        mxDestroyArray(mxExist);
-        LibraryListPtr = (struct LibraryListElement*)mxMalloc(sizeof(struct LibraryListElement));
-        LibraryListPtr->MethodName = fn_name;
-        switch (tempint) {
-            case 2: /* m-file on the search path */
-                LibraryListPtr->LibraryHandle = NULL;
-                LibraryListPtr->PassHandle = NULL;
-                LibraryListPtr->TrackHandle = NULL;
-                break;
-            case 3: /* mex-file not on the search path */
-                mexCallMATLAB(1,&mxWhich,1,&mxPassMethod,"which");
-                LibraryFileName=mxArrayToString(mxWhich);
-                mxDestroyArray(mxWhich);
-
-                LibraryListPtr->LibraryHandle = LOADLIBFCN(LibraryFileName);
-                LibraryListPtr->PassHandle = (pass_function)GETPASSFCN(LibraryListPtr->LibraryHandle);
-                LibraryListPtr->TrackHandle = (track_function)GETTRACKFCN(LibraryListPtr->LibraryHandle);
-                if ((LibraryListPtr->PassHandle == NULL) && (LibraryListPtr->TrackHandle == NULL)) {
-                    FREELIBFCN(LibraryListPtr->LibraryHandle);
-                    mexErrMsgIdAndTxt("Atpass:UnknownLibrary",
-                            "Element # %d: Library file: %s, No passFunction or trackFunction available",
-                            nelem, LibraryFileName);
-                }
-                mxFree((void *)LibraryFileName);
-                break;
-            default:
-                mexErrMsgIdAndTxt("Atpass:UnknownPassMethod",
-                        "Element #%d: PassMethod '%s' is not on MATLAB search path",
-                        nelem, LibraryListPtr->MethodName);
-        }
-        mexMakeMemoryPersistent(LibraryListPtr);
-        mexMakeMemoryPersistent((void *)LibraryListPtr->MethodName);
-        LibraryListPtr->Next = LibraryList;
-        LibraryList = LibraryListPtr;
-    }
-    else {
-        mxFree((void *)fn_name);
-    }
-    return LibraryListPtr;
-}
+static struct LibraryListElement *LibraryList = NULL;
 
 static void cleanup(void)
 {
@@ -239,6 +147,16 @@ static mxDouble *passhook(mxArray *mxPassArg[], mxArray *mxElem, mxArray *func)
     return tempdoubleptr;
 }
 
+static void lattice_parameters(struct parameters *param, const mxArray *ring_properties)
+{
+    atProperties(ring_properties, &(param->energy), &(param->rest_energy), &(param->charge));
+    const mxArray *harm = mxGetField(ring_properties, 0, "HarmNumber");
+    if (harm) {
+        param->harmonic_number = mxGetScalar(harm);
+    }
+    param->mass_ratio = atMassRatio(param->rest_energy);
+}
+
 /*
 @param[in]      [0] LATTICE
 @param[in,out]  [1] INITCONDITIONS
@@ -311,10 +229,8 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     }
 
     if (nrhs >= 10) {
-        atProperties(RINGPROPERTIES, &param.energy, &param.rest_energy, &param.charge);
+        lattice_parameters(&param, RINGPROPERTIES);
     }
-    param.mass_ratio = atMassRatio(param.rest_energy);
-
 
     if (nlhs >= 2) {
         lhist = (nrhs >= 8) ? (int)mxGetScalar(LHIST) : 1;
@@ -378,21 +294,21 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         oldintegrator = pass_list;
         integrator = integrator_list;
         for (elem_index=0; elem_index<num_elements; elem_index++) {
+            double element_length;
             mxArray *mxElem = mxGetCell(LATTICE,elem_index);
             mxArray *mxPassMethod = mxGetField(mxElem,0,"PassMethod");
             mxArray *mxLength = mxGetField(mxElem, 0, "Length");
-            double length;
             if (!mxPassMethod)
                 mexErrMsgIdAndTxt("Atpass:MissingPassMethod","Element # %d: Required field 'PassMethod' was not found in the element data structure", elem_index);
             if (!mxIsChar(mxPassMethod))
                 mexErrMsgIdAndTxt("Atpass:WrongPassMethod","Element # %d: 'PassMethod' field must be a string", elem_index);            
-            if (mxLength) length=mxGetScalar(mxLength); else length = 0.0;
-            lattice_length += length;
-            LibraryListPtr = pass_method(mxPassMethod, elem_index);
+            if (mxLength) element_length=mxGetScalar(mxLength); else element_length = 0.0;
+            lattice_length += element_length;
+            LibraryListPtr = pass_method(&LibraryList, mxPassMethod, elem_index);
             *oldintegrator++ = LibraryListPtr->PassHandle;
             *integrator++ = LibraryListPtr->TrackHandle;
             *element++ = mxElem;
-            *elem_length++ = length;
+            *elem_length++ = element_length;
         }
         pass_mode = MAKE_LOCAL_COPY;
         valid = 0;
