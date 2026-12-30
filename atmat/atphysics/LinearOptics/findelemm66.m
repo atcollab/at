@@ -20,7 +20,7 @@ function M66 = findelemm66(ELEM, varargin)
 [R0,varargs]=getoption(varargs,'orbit',zeros(6,1));
 [energy,varargs]=getoption(varargs,'Energy',0.0);
 [particle,varargs]=getoption(varargs,'Particle',[]);
-[MethodName,R0]=getargs(varargs,ELEM.PassMethod,R0);
+[MethodName,R0]=getargs(varargs,ELEM.PassMethod,R0); %#ok<ASGLU>
 
 % Build a diagonal matrix of initial conditions
 %scaling=2*XYStep*[1 0.1 1 0.1 1 1];

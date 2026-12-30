@@ -90,8 +90,10 @@ nonlin_elemrad=atbaselem('NonLinear','DeltaQPass',...
     'ChromX',[xsi(1)],'ChromY',[xsi(2)],'Chrom_MaxOrder',1,...
     'Detuning',r1([1 2 4]),...
     'T1',-orbit6{end},'T2',orbit6{end});
-newring=atSetRingProperties(cat(1,rv{:},nonlin_elem), "Energy", energy, "Particle", particle);
-newringrad=atSetRingProperties(cat(1,rvrad{:},nonlin_elemrad), "Energy", energy, "Particle", particle);
+newring=atSetRingProperties(cat(1,rv{:},nonlin_elem),...
+    'Energy', energy, 'Particle', particle, 'Periodicity', nper);
+newringrad=atSetRingProperties(cat(1,rvrad{:},nonlin_elemrad),...
+    'Energy', energy, 'Particle', particle, 'Periodicity', nper);
 
     function rg=rearrange(i1,i2)
         slice=ring0(i1:i2-1);
@@ -112,14 +114,14 @@ newringrad=atSetRingProperties(cat(1,rvrad{:},nonlin_elemrad), "Energy", energy,
         s=diff(findspos(slice,[1 length(slice)+1]));
         I2=sum(abs(theta.*theta./lendp));
         
-        slc = atSetRingProperties(slice(i1:end), "Energy", energy, "Particle", particle);
+        slc = atSetRingProperties(slice(i1:end), 'Energy', energy, 'Particle', particle);
         m66norad=symplectify(findm66(slc,[],o4b,'is_6d',false));
         lin_elem=atM66(['Linear_' cc],m66norad,'T1',-o4b,'T2',o4e,'Length',s,'I2',I2);
         rg=[slice(1:i1-1);lin_elem];
         
         [slicerad,radindex]=atenable_6d(slice);
         diff_elem=atQuantDiff(['Diffusion_' cc],quantumDiff(slicerad,radindex,o6b));
-        slc = atSetRingProperties(slicerad(i1:end), "Energy", energy, "Particle", particle);
+        slc = atSetRingProperties(slicerad(i1:end), 'Energy', energy, 'Particle', particle);
         m66rad=findm66(slc,[],o6b,'is_6d',false);
         lin_elemrad=atM66(['Linear_' cc],m66rad,'T1',-o6b,'T2',o6e,'Length',s,'I2',I2);
         rgrad=[slicerad(1:i1-1);lin_elemrad;diff_elem];
