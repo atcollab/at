@@ -88,7 +88,7 @@ static void GWigInit2(struct gwig *Wig,double gamma, double mass_ratio, double c
 
     kw = TWOPI/(Wig->Lw);
     Wig->Zw = 0.0;
-    Wig->Aw= 1.0e-9*C0*Wig->charge_abs/Wig->rest_energy/TWOPI * Lw * Bmax;
+    Wig->Aw= C0*Wig->charge_abs/Wig->rest_energy/TWOPI * Lw * Bmax;
     tmppr = By;
     for (i = 0; i < NHharm; i++) {
         tmppr++;

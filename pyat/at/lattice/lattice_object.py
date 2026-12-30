@@ -29,6 +29,10 @@ import math
 
 from typing import TYPE_CHECKING, Any, SupportsIndex, overload
 from collections.abc import Callable, Iterable, Generator
+if sys.version_info >= (3, 13):
+    from types import CapsuleType
+else:
+    CapsuleType = object
 import warnings
 import contextlib
 
@@ -106,7 +110,7 @@ class Lattice(list[Element]):
     """
 
     # Class attributes
-    # Attributes displayed:
+    # Attributes to be displayed:
     _disp_attributes = (
         "name",
         "energy",
@@ -116,18 +120,12 @@ class Lattice(list[Element]):
         "beam_current",
         "nbunch",
     )
-    # excluded attributes
+    # excluded attributes (coming from load_repr, load_json, load_m, load_madx)
     _excluded_attributes = ("nbunch",)
-    # Attributes propagated in copies:
-    _std_attributes = (
-        "name",
-        "_energy",
-        "_particle",
-        "periodicity",
-        "_cell_harmnumber",
-        "_radiation",
-        "_beam_current",
-        "_fillpattern",
+    _not_to_be_copied = (
+        "in_file",
+        "use",
+        "_cdata",
     )
 
     # Instance attributes
@@ -138,6 +136,7 @@ class Lattice(list[Element]):
     _particle: Particle
     _beam_current: float
     _cell_harmnumber: float
+    _cdata: CapsuleType | None = None
 
     if TYPE_CHECKING:
         # Methods and properties attached to Lattice at import time by other
@@ -352,9 +351,7 @@ class Lattice(list[Element]):
         kwargs.setdefault("name", "")
         periodicity = kwargs.setdefault("periodicity", 1)
         kwargs.setdefault("particle", kwargs.pop("_particle", Particle()))
-        self._beam_current = kwargs.pop(
-            "beam_current", kwargs.pop("_beam_current", 0.0)
-        )
+        kwargs.setdefault("beam_current", kwargs.pop("_beam_current", 0.0))
         # Remove temporary keywords
         frequency: float = kwargs.pop("_frequency", 0.0)
         cell_length: float = kwargs.pop("_length", 0.0)
@@ -420,6 +417,10 @@ class Lattice(list[Element]):
             rg = get_uint32_index(self, key, endpoint=False)
             for i in reversed(rg):
                 super().__delitem__(i)
+
+    def __getstate__(self):
+        # Exclude _cdata and other private attributes from pickling and copying
+        return {k: v for k, v in vars(self).items() if k not in self._not_to_be_copied}
 
     def __repr__(self):
         ks = ", ".join(f"{k}={v!r}" for k, v in self.attrs.items())
@@ -764,9 +765,9 @@ class Lattice(list[Element]):
             elem_filter:    Element filter
             *args:          Arguments provided to *elem_filter*
         """
-        for key in self._std_attributes:
-            with contextlib.suppress(AttributeError):
-                params.setdefault(key, getattr(self, key))
+        for k, v in vars(self).items():
+            if k not in self._not_to_be_copied:
+                params.setdefault(k, v)
         return elem_filter(params, *args)
 
     @property

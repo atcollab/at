@@ -112,8 +112,14 @@ passinclude = ['-I' pdir];
 
 % atpass
 cdir=fullfile(atroot,'attrack','');
-compile([atoptions, {passinclude}, LIBDL, mexflags, ompflags], fullfile(cdir,'atpass.c'));
-compile([atoptions, mexflags, ompflags],fullfile(cdir,'coptions.c'))
+compile([atoptions, {passinclude}, LIBDL, mexflags, ompflags],...
+    fullfile(cdir,'atpass.c'),...
+    fullfile(cdir,'atpass_util.c'));
+compile([atoptions, mexflags, ompflags], ...
+    fullfile(cdir,'coptions.c'))
+compile([atoptions, {passinclude}, LIBDL, mexflags], ...
+    fullfile(cdir,'atpass_elem.c'),...
+    fullfile(cdir,'atpass_util.c'));
 
 % gpuextensions
 iscuda = ~strcmp(cuda,'None');
@@ -227,10 +233,6 @@ if strcmp(warnid,'MATLAB:mex:GccVersion_link')
     warning('Disabling the compiler warning');
 end
 oldwarns=warning('OFF','MATLAB:mex:GccVersion_link');
-
-% Diffusion matrices
-cdir=fullfile(atroot,'atphysics','Radiation');
-compile([atoptions, {passinclude}, LIBDL, mexflags], fullfile(cdir,'diffusion_matrix.c'));
 
 % RDTs
 cdir=fullfile(atroot,'atphysics','NonLinearDynamics');

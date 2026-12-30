@@ -1,5 +1,4 @@
 #include "atelem.c"
-#include "atvelocity.h"
 #include "atimplib.c"
 #include <math.h>
 #include <float.h>
@@ -176,15 +175,17 @@ ExportMode struct elem *trackFunction(const atElem *ElemData,struct elem *Elem,
         Elem->T1=T1;
         Elem->T2=T2;
     }
-    if(num_particles<Param->nbunch){
-        atError("Number of particles has to be greater or equal to the number of bunches."); check_error();
-    }else if (num_particles%Param->nbunch!=0){
-        atWarning("Number of particles not a multiple of the number of bunches: uneven bunch load."); check_error();
+    if (num_particles > 0) {
+        if (num_particles<Param->nbunch) {
+            atError("Number of particles has to be greater or equal to the number of bunches."); check_error();
+        } else if (num_particles%Param->nbunch!=0) {
+            atWarning("Number of particles not a multiple of the number of bunches: uneven bunch load."); check_error();
+        }
+        double beta = 1.0/sqrt(1.0 + Param->invbetagamma2);
+        double wakefact = -fabs(Param->charge) * Param->RingLength / (C0*Param->energy*beta*beta*beta);
+        WakeFieldPass(r_in,num_particles,Param->RingLength,Param->nbunch,Param->bunch_spos,
+                  Param->bunch_currents,Param->fillpattern,Param->harmonic_number,wakefact,Elem);
     }
-    double energy = atEnergy(Param->energy, 0.0); check_error();
-    double beta = 1.0/sqrt(1.0 + atInvBetaGamma2(energy, Param->rest_energy));
-    WakeFieldPass(r_in,num_particles,Param->RingLength,Param->nbunch,Param->bunch_spos,
-                  Param->bunch_currents,Param->fillpattern,Param->harmonic_number,-fabs(Param->charge)*Param->RingLength/(C0*energy*beta*beta*beta),Elem);
     return Elem;
 }
 
@@ -298,7 +299,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
             mxSetCell(plhs[1],8,mxCreateString("T1"));
             mxSetCell(plhs[1],9,mxCreateString("T2"));
             mxSetCell(plhs[1],10,mxCreateString("_wakefact"));
-    
+
         }
     }
     else {

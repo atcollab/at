@@ -103,7 +103,7 @@ else
     refpts=length(ring)+1;
 end
 
-props=atCheckRingProperties(ring);
+props=atGetRingProperties(ring);
 
 try
     if gpuid>0

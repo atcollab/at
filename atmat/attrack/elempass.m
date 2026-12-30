@@ -8,9 +8,6 @@ function rout = elempass(elem,rin,varargin)
 %
 %   ROUT        6xN matrix: output coordinates of N particles
 %
-%  ROUT=ELEMPASS(...,'PassMethod',PASSMETHOD,...)
-%     Use PASSMETHOD (default: ELEM.PassMethod)
-%
 %  ROUT=ELEMPASS(...,'Energy',ENERGY,...)
 %     Use ENERGY and ignore the 'Energy' field of elements
 %
@@ -21,7 +18,7 @@ function rout = elempass(elem,rin,varargin)
 
 [props.Energy,varargs]=getoption(varargin,'Energy',0.0);
 [particle,varargs]=getoption(varargs,'Particle',[]);
-[methodname,varargs]=getoption(varargs,'PassMethod',elem.PassMethod); %#ok<ASGLU>
+methodname=elem.PassMethod;
 if ~isempty(particle)
     props.Particle=particle;
 end
@@ -39,6 +36,6 @@ if endsWith(methodname, {'RadPass', 'QuantPass'}) || any(strcmp(methodname, meth
     end
 end
 
-rout = feval(methodname,elem,rin,props);
+rout = atpass_elem(elem, rin, props);
 
 end

@@ -66,7 +66,7 @@ void IBSPass(double *r_in, int num_particles, struct elem *Elem, struct paramete
     int nbunch = Param->nbunch;
     long nslice = Elem->nslice;
     double *rates = Elem->rates;
-    double mass = (Param->rest_energy > 0.0) ? Param->rest_energy : __E0*1.0e9;
+    double mass = (Param->rest_energy > 0.0) ? Param->rest_energy : __E0;
     double gamma = Param->energy/mass;
     struct ibs_ring ring = {Param->energy, mass, Param->charge,
         (Param->rest_energy > 0.0) ? sqrt(1.0 - 1.0/(gamma*gamma)) : 1.0};
@@ -202,10 +202,12 @@ ExportMode struct elem *trackFunction(const atElem *ElemData, struct elem *Elem,
         Elem->npart_per_amp = npart_per_amp;
         Elem->rates = rates;
     }
-    IBSPass(r_in, num_particles, Elem, Param);
-    for (int i = 0; i < 3*Param->nbunch; i++) {
-        if (Elem->rates[i]*Param->T0 < -IBS_NEGATIVE_RATE_TOL) {
-            atError("Tracking with negative IBS growth rate not yet implemented"); check_error();
+    if (num_particles > 0) {
+        IBSPass(r_in, num_particles, Elem, Param);
+        for (int i = 0; i < 3*Param->nbunch; i++) {
+            if (Elem->rates[i]*Param->T0 < -IBS_NEGATIVE_RATE_TOL) {
+                atError("Tracking with negative IBS growth rate not yet implemented"); check_error();
+            }
         }
     }
     return Elem;

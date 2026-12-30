@@ -25,7 +25,7 @@ NumElements=length(ring);
 
 [orb0,varargs]=getoption(varargin, 'orbit', []); %#ok<ASGLU>
 
-[energy,cell_length,particle]=atGetRingProperties(ring,'energy','cell_length','particle');
+p = atGetRingProperties(ring);
 
 if isempty(orb0)
     orbit=num2cell(findorbit6(ring, 1:NumElements),1)';
@@ -56,11 +56,11 @@ Batbeg=[zr;cellfun(@cumulb,ring,orbit,'UniformOutput',false)];
         if ~endsWith(passm, 'RadPass')
             bdiff = zr;
         else
-            bdiff = diffusion_matrix(substitute(elem),orbit,energy,particle,cell_length,0.0);
+            [~, bdiff]=atpass_elem(substitute(elem),orbit,p);
         end
         % Calculate 6-by-6 linear transfer matrix in each element
         % near the equilibrium orbit
-        m=findelemm66(elem,passm,orbit,'Energy',energy);
+        m=findelemm66(elem,'Orbit',orbit,'Energy',p.Energy,'Particle',p.Particle);
         % Cumulative diffusion matrix of the entire ring
         BCUM = m*BCUM*m' + bdiff;
         btx=BCUM;

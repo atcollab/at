@@ -91,7 +91,7 @@ if islogical(refpts)
 end
 newlattice = double(~keeplattice);
 
-props=atCheckRingProperties(line);
+props=atGetRingProperties(line);
 
 try
     [Rout,lossinfo] = atpass(line,Rin,newlattice,1,refpts, ...

@@ -25,7 +25,6 @@
 #include "atrandom.c"
 #include "kick_kn.h"  /* kick */
 #include "interpolate.c"
-#include "atvelocity.h"
 #include <math.h>
 
 /* This struct contains the values used to set polynoms: A or B*/
@@ -329,10 +328,12 @@ ExportMode struct elem* trackFunction(const atElem* ElemData, struct elem* Elem,
         ElemA->Tinterpolate = TinterpolateA;
         ElemB->Tinterpolate = TinterpolateB;
     }
-    double t0 = Param->T0; // revolution time of the nominal ring
-    double betarel0 = 1.0 / sqrt(1.0 + atInvBetaGamma2(Param->energy, Param->rest_energy));
-    int turn = Param->nturn; // current turn
-    VariableThinMPolePass(r_in, Elem, t0, betarel0, turn, num_particles, Param->common_rng);
+    if (num_particles > 0) {
+        double t0 = Param->T0; // revolution time of the nominal ring
+        double betarel0 = 1.0 / sqrt(1.0 + Param->invbetagamma2);
+        int turn = Param->nturn; // current turn
+        VariableThinMPolePass(r_in, Elem, t0, betarel0, turn, num_particles, Param->common_rng);
+    }
     return Elem;
 }
 
@@ -424,7 +425,7 @@ void mexFunction(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[])
         /* ALLOCATE memory for the output array of the same size as the input  */
         plhs[0] = mxDuplicateArray(prhs[1]);
         r_in = mxGetDoubles(plhs[0]);
-        VariableThinMPolePass(r_in, Elem, 0, 1.0, 0, num_particles, &pcg32_global);
+        VariableThinMPolePass(r_in, Elem, 0.0, 1.0, 0, num_particles, &pcg32_global);
     } else if (nrhs == 0) {
         /* list of required fields */
         plhs[0] = mxCreateCellMatrix(2, 1);
