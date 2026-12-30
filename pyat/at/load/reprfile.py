@@ -12,30 +12,10 @@ from collections.abc import Generator
 
 import numpy as np
 
-# imports necessary in 'globals()' for 'eval'
-from numpy import array, uint8, nan as NaN  # noqa: F401
-
 from at.lattice import Lattice, Element
-
-# imports necessary in' globals()' for 'eval'
-from at.lattice import Particle  # noqa: F401
 from at.load import register_format
+from at.load.safe_repr import from_repr
 from at.load.utils import keep_attributes, keep_elements
-
-# Map class names to Element classes
-_CLASS_MAP = {cls.__name__: cls for cls in Element.subclasses()}
-
-
-def _element_from_string(elem_string: str) -> Element:
-    """Builds an :py:class:`.Element` from its python :py:func:`repr` string.
-
-    Parameters:
-        elem_string:    String representation of an :py:class:`.Element`
-
-    Returns:
-        elem (Element): new :py:class:`.Element`
-    """
-    return eval(elem_string, globals(), _CLASS_MAP)
 
 
 def load_repr(filename: str | Path, **kwargs) -> Lattice:
@@ -65,10 +45,10 @@ def load_repr(filename: str | Path, **kwargs) -> Lattice:
         params.setdefault("in_file", str(repr_file))
         with repr_file.open("rt") as file:
             # the 1st line is the dictionary of saved lattice parameters
-            for k, v in eval(next(file)).items():
+            for k, v in from_repr(next(file)).items():
                 params.setdefault(k, v)
             for line in file:
-                yield _element_from_string(line.strip())
+                yield from_repr(line)
 
     filename = Path(filename)
     return Lattice(filename.resolve(), iterator=elem_iterator, **kwargs)

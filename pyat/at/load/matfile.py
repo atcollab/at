@@ -17,13 +17,6 @@ import h5py
 import numpy as np
 import scipy.io
 
-# imports necessary in 'globals()' for 'eval'
-from numpy import (
-    array,  # noqa: F401
-    uint8,  # noqa: F401
-)
-from numpy import nan as NaN  # noqa: F401
-
 from ..lattice import (
     AtError,
     AtWarning,
@@ -35,6 +28,7 @@ from ..lattice import (
     params_filter,
 )
 from .allfiles import register_format
+from .safe_repr import from_repr
 from .utils import (
     _CLASS_MAP,
     RingParam,
@@ -287,7 +281,7 @@ def _element_from_m(line: str, index: int | None = None) -> Element:
                 a = next(it)
             except StopIteration:
                 break
-            yield eval(a), convert(next(it))
+            yield from_repr(a), convert(next(it))
 
     def makearray(mat_arr: str) -> np.ndarray:
         """Build numpy array from Matlab array as strings.
@@ -315,8 +309,8 @@ def _element_from_m(line: str, index: int | None = None) -> Element:
             result = True
         else:
             try:
-                result = eval(value)
-            except (NameError, SyntaxError):
+                result = from_repr(value)
+            except (ValueError, SyntaxError):
                 msg = (
                     f"In element {index}:\n"
                     f"Cannot convert '{value}' to a Python object, replacing by None"
