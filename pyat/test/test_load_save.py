@@ -10,12 +10,14 @@ from typing import Any
 
 import at
 import machine_data
+import numpy as np
 import pytest
 from at.lattice import Lattice
 from at.lattice import elements as elt
 from at.lattice.elements.idtable_element import InsertionDeviceKickMap
 from at.lattice.elements.variable_elements import VariableThinMultipole
 from at.load import load_xsuite, save_xsuite
+from at.load.safe_repr import from_repr
 from numpy.testing import assert_allclose, assert_equal
 
 
@@ -176,3 +178,81 @@ def test_xsuite_json(request, lattice: str) -> None:
     # delete temporary file
     temp_file = Path(fname)
     temp_file.unlink()
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "__import__('os').getcwd()",
+        "print('run')",
+        "().__class__",
+        "np.loadtxt('file')",
+        "[print(i) for i in (1,)]",
+        "Drift(*print('run'))",
+        "Drift(**{'FamName': print('run')})",
+        "{'name': print('run')}",
+        "[1] * 1000",
+        "2**10",
+    ],
+)
+def test_from_repr_refuses_code(expr: str, capsys) -> None:
+    """Test that only literals and AT objects are accepted."""
+    with pytest.raises(ValueError, match="Not a"):
+        from_repr(expr)
+    assert not capsys.readouterr().out
+
+
+def test_from_repr_elements() -> None:
+    """Test the representation of elements with various attributes."""
+    elem = elt.Quadrupole(
+        "Q'1\"",
+        0.5,
+        -1.2,
+        T1=np.arange(6.0) * 1.0e-5,
+        R1=np.identity(6),
+        Limits=[-np.inf, np.nan],
+        Flags=(True, None, np.True_, np.int64(3), np.float32(1.5)),
+        Options={"a": 1 - 2j, "b": np.array([], dtype=np.uint8)},
+    )
+    with np.printoptions(formatter={"float_kind": repr}, linewidth=1000):
+        result = from_repr(repr(elem))
+    assert type(result) is elt.Quadrupole
+    assert_equal(vars(result), vars(elem))
+
+    for particle in (
+        at.Particle("electron"),
+        at.Particle("muon", rest_energy=1.05e8, charge=1.0),
+    ):
+        assert from_repr(repr(particle)).to_dict() == particle.to_dict()
+
+
+@pytest.mark.parametrize("line", [0, 1])
+def test_load_repr_does_not_run_code(line: int, tmp_path: Path, capsys) -> None:
+    """Test that loading a .repr file does not execute its contents."""
+    filename = tmp_path / "ring.repr"
+    ring = Lattice([elt.Drift("D1", 1.0), elt.Marker("M1")], name="ring", energy=3.0e9)
+    ring.save(filename)
+    lines = filename.read_text().splitlines()
+    lines[line] = f"print('run') or {lines[line]}"
+    filename.write_text("\n".join(lines))
+
+    with pytest.raises(ValueError, match="Not allowed in a lattice file"):
+        Lattice.load(filename)
+    assert not capsys.readouterr().out
+
+
+def test_load_m_does_not_run_code(tmp_path: Path, capsys) -> None:
+    """Test that loading a .m file does not execute its contents."""
+    filename = tmp_path / "ring.m"
+    ring = Lattice(
+        [elt.Drift("D1", 1.0, Tag=1234), elt.Marker("M1")], name="ring", energy=3.0e9
+    )
+    ring.save(filename)
+    text = filename.read_text()
+    assert "1234" in text
+    filename.write_text(text.replace("1234", "print('run')"))
+
+    with pytest.warns(at.AtWarning, match="replacing by None"):
+        loaded = Lattice.load(filename)
+    assert loaded[0].Tag is None
+    assert not capsys.readouterr().out
