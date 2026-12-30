@@ -136,7 +136,7 @@ static PyObject *GetpyFunction(const char *fn_name)
         snprintf(dest, sizeof(dest), "at.integrators.%s", fn_name);
         pModule = PyImport_ImportModule(dest);
     }
-    if(!pModule) return error_return(0, 0);
+    if (!pModule) return error_return(0, 0);
     PyObject *pyfunction = PyObject_GetAttrString(pModule, "trackFunction");
     if ((!pyfunction) || !PyCallable_Check(pyfunction)) return error_return(0, 2, pModule, pyfunction);
      Py_DECREF(pModule);

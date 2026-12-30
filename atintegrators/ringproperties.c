@@ -15,11 +15,11 @@ static void atParticle(const mxArray *opts, double *energy, double *rest_energy,
     const mxArray *part = mxGetField(opts, 0, "Particle");
     if (part) {
         if (mxIsClass(part, "atparticle")) {  /* OK */
-            *rest_energy = atGetOptionalDoubleProp(part, "rest_energy", 0.0);
-            *charge = atGetOptionalDoubleProp(part, "charge", -1.0);
+            *rest_energy = atGetOptionalDoubleProp(part, "rest_energy", *rest_energy);
+            *charge = atGetOptionalDoubleProp(part, "charge", *charge);
             *energy = atGetOptionalDoubleProp(part, "energy", *energy);
         }
-        else {                              /* particle is not a Particle object */
+        else if (!mxIsEmpty(part)) {           /* particle is not a Particle object */
             mexErrMsgIdAndTxt("Atpass:WrongParameter","Particle must be an 'atparticle' object");
         }
     }
